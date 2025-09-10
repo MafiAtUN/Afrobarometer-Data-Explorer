@@ -1,0 +1,246 @@
+"""
+Main Streamlit application for Afrobarometer Data Explorer.
+"""
+
+import streamlit as st
+import pandas as pd
+from pathlib import Path
+
+# Import our custom modules
+from app.utils.data_loader import load_afrobarometer_data, filter_data_by_country, find_country_variable
+from app.components.sidebar import render_sidebar
+from app.pages.overview import render_overview_page
+from app.pages.visualizations import render_visualizations_page
+from app.utils.export import export_to_csv, export_to_excel, export_to_json, generate_summary_report, get_export_filename
+from config.settings import STREAMLIT_CONFIG, DATA_FILE
+
+# Configure page
+st.set_page_config(**STREAMLIT_CONFIG)
+
+# Custom CSS for better styling
+st.markdown("""
+<style>
+    .main-header {
+        font-size: 3rem;
+        color: #1f77b4;
+        text-align: center;
+        margin-bottom: 2rem;
+    }
+    .metric-card {
+        background-color: #f0f2f6;
+        padding: 1rem;
+        border-radius: 0.5rem;
+        border-left: 4px solid #1f77b4;
+    }
+    .sidebar .sidebar-content {
+        background-color: #f8f9fa;
+    }
+    .stSelectbox > div > div {
+        background-color: white;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+
+def main():
+    """Main application function."""
+    
+    # Header
+    st.markdown('<h1 class="main-header">🌍 Afrobarometer Data Explorer</h1>', unsafe_allow_html=True)
+    st.markdown("### Interactive Dashboard for Afrobarometer Round 9 (39 Countries)")
+    
+    # Load data
+    with st.spinner("Loading Afrobarometer data..."):
+        df, metadata = load_afrobarometer_data(str(DATA_FILE))
+    
+    if df is None:
+        st.error("Failed to load data. Please check the data file path.")
+        st.stop()
+    
+    # Render sidebar and get selections
+    selected_country_code, selected_variable, variable_type = render_sidebar(df, metadata)
+    
+    # Filter data by country if selected
+    if selected_country_code is not None:
+        country_var = find_country_variable(df)
+        if country_var:
+            df_filtered = filter_data_by_country(df, country_var, selected_country_code)
+            # Get country label for display
+            country_label = metadata['var_labels'].get(country_var, country_var)
+            country_value_labels = metadata['value_labels'].get(country_var, {})
+            selected_country_label = country_value_labels.get(selected_country_code, f"Country {selected_country_code}")
+        else:
+            df_filtered = df.copy()
+            selected_country_label = "All Countries"
+    else:
+        df_filtered = df.copy()
+        selected_country_label = "All Countries"
+    
+    # Main content area with tabs
+    tab1, tab2, tab3, tab4, tab5 = st.tabs(["📊 Overview", "📈 Visualizations", "🔍 Data Explorer", "📋 Summary Stats", "💾 Export Data"])
+    
+    with tab1:
+        render_overview_page(df_filtered, metadata)
+    
+    with tab2:
+        render_visualizations_page(df_filtered, metadata, selected_variable)
+    
+    with tab3:
+        render_data_explorer_page(df_filtered, metadata)
+    
+    with tab4:
+        render_summary_stats_page(df_filtered, metadata)
+    
+    with tab5:
+        render_export_page(df_filtered, metadata, selected_country_label)
+    
+    # Footer
+    st.markdown("---")
+    st.markdown("**Afrobarometer Data Explorer** | Built with Streamlit | Data: Round 9 (39 Countries)")
+
+
+def render_data_explorer_page(df: pd.DataFrame, metadata: dict):
+    """Render the data explorer page."""
+    st.header("Interactive Data Explorer")
+    
+    # Variable comparison
+    st.subheader("Variable Comparison")
+    
+    from app.utils.data_loader import get_variable_types, get_variable_info
+    
+    var_types = get_variable_types(df)
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        # Variable 1 selection
+        var1_options = {}
+        for var in var_types['all'][:30]:
+            var_label, _ = get_variable_info(var, metadata)
+            var1_options[f"{var_label} ({var})"] = var
+        
+        if var1_options:
+            selected_var1_label = st.selectbox("Variable 1:", list(var1_options.keys()), key="var1")
+            selected_var1 = var1_options[selected_var1_label]
+        else:
+            selected_var1 = None
+    
+    with col2:
+        if selected_var1:
+            # Variable 2 selection (exclude var1)
+            var2_options = {k: v for k, v in var1_options.items() if v != selected_var1}
+            if var2_options:
+                selected_var2_label = st.selectbox("Variable 2:", list(var2_options.keys()), key="var2")
+                selected_var2 = var2_options[selected_var2_label]
+            else:
+                selected_var2 = None
+        else:
+            selected_var2 = None
+    
+    # Create comparison plot
+    if selected_var1 and selected_var2:
+        from app.pages.visualizations import render_comparison_plot
+        render_comparison_plot(df, metadata, selected_var1, selected_var2)
+
+
+def render_summary_stats_page(df: pd.DataFrame, metadata: dict):
+    """Render the summary statistics page."""
+    st.header("Summary Statistics")
+    
+    # Overall statistics
+    st.subheader("Dataset Summary")
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        st.write("**Data Types:**")
+        dtype_counts = df.dtypes.value_counts()
+        st.dataframe(dtype_counts.to_frame('Count'), use_container_width=True)
+    
+    with col2:
+        st.write("**Missing Values by Variable (Top 10):**")
+        from app.utils.data_loader import get_missing_data_summary
+        missing_summary = get_missing_data_summary(df)
+        st.dataframe(missing_summary.head(10), use_container_width=True)
+    
+    # Numeric variables summary
+    numeric_vars = df.select_dtypes(include=['number']).columns.tolist()
+    if len(numeric_vars) > 0:
+        st.subheader("Numeric Variables Summary")
+        numeric_summary = df[numeric_vars].describe()
+        st.dataframe(numeric_summary, use_container_width=True)
+    
+    # Categorical variables summary
+    categorical_vars = df.select_dtypes(include=['object', 'category']).columns.tolist()
+    if len(categorical_vars) > 0:
+        st.subheader("Categorical Variables Summary")
+        cat_summary = []
+        for var in categorical_vars[:10]:  # Limit to first 10
+            var_label, _ = get_variable_info(var, metadata)
+            unique_count = df[var].nunique()
+            most_common = df[var].mode().iloc[0] if len(df[var].mode()) > 0 else "N/A"
+            cat_summary.append({
+                'Variable': var_label,
+                'Unique Values': unique_count,
+                'Most Common': most_common
+            })
+        
+        cat_df = pd.DataFrame(cat_summary)
+        st.dataframe(cat_df, use_container_width=True)
+
+
+def render_export_page(df: pd.DataFrame, metadata: dict, country_label: str):
+    """Render the export data page."""
+    st.header("Export Data")
+    
+    st.subheader("Download Filtered Dataset")
+    
+    # Export options
+    export_format = st.radio("Export Format:", ["CSV", "Excel", "JSON"])
+    
+    if st.button("Generate Download Link"):
+        if export_format == "CSV":
+            csv_data = export_to_csv(df)
+            filename = get_export_filename("afrobarometer", "csv", country_label)
+            st.download_button(
+                label="Download CSV",
+                data=csv_data,
+                file_name=filename,
+                mime="text/csv"
+            )
+        
+        elif export_format == "Excel":
+            excel_data = export_to_excel(df, metadata)
+            filename = get_export_filename("afrobarometer", "xlsx", country_label)
+            st.download_button(
+                label="Download Excel",
+                data=excel_data,
+                file_name=filename,
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+        
+        elif export_format == "JSON":
+            json_data = export_to_json(df)
+            filename = get_export_filename("afrobarometer", "json", country_label)
+            st.download_button(
+                label="Download JSON",
+                data=json_data,
+                file_name=filename,
+                mime="application/json"
+            )
+    
+    # Export summary report
+    st.subheader("Export Summary Report")
+    if st.button("Generate Summary Report"):
+        report = generate_summary_report(df, metadata, country_label)
+        filename = get_export_filename("afrobarometer_summary", "md", country_label)
+        st.download_button(
+            label="Download Summary Report",
+            data=report,
+            file_name=filename,
+            mime="text/markdown"
+        )
+
+
+if __name__ == "__main__":
+    main()
