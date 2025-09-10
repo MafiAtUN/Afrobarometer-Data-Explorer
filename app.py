@@ -7,11 +7,20 @@ import pandas as pd
 from pathlib import Path
 
 # Import our custom modules
-from app.utils.data_loader import load_afrobarometer_data, filter_data_by_country, find_country_variable
+from app.utils.data_loader import (
+    load_afrobarometer_data, 
+    filter_data_by_country, 
+    find_country_variable,
+    get_variable_info,
+    get_variable_types
+)
+from app.utils.codebook_handler import display_codebook_info
+from app.utils.pdf_codebook_extractor import display_codebook_extraction_ui, get_pdf_extraction_instructions
 from app.components.sidebar import render_sidebar
 from app.pages.overview import render_overview_page
 from app.pages.visualizations import render_visualizations_page
-from app.utils.export import export_to_csv, export_to_excel, export_to_json, generate_summary_report, get_export_filename
+from app.pages.data_preview import render_data_preview_page
+from app.utils.export import export_to_csv, export_to_excel, export_to_json, generate_summary_report, get_export_filename, export_labeled_data_to_csv
 from config.settings import STREAMLIT_CONFIG, DATA_FILE
 
 # Configure page
@@ -62,13 +71,17 @@ def main():
     
     # Filter data by country if selected
     if selected_country_code is not None:
-        country_var = find_country_variable(df)
+        # selected_country_code is now the country name (e.g., "Angola")
+        # Find the country column in the labeled DataFrame
+        country_var = None
+        for col in df.columns:
+            if "country" in col.lower() and "(" in col:
+                country_var = col
+                break
+        
         if country_var:
-            df_filtered = filter_data_by_country(df, country_var, selected_country_code)
-            # Get country label for display
-            country_label = metadata['var_labels'].get(country_var, country_var)
-            country_value_labels = metadata['value_labels'].get(country_var, {})
-            selected_country_label = country_value_labels.get(selected_country_code, f"Country {selected_country_code}")
+            df_filtered = df[df[country_var] == selected_country_code].copy()
+            selected_country_label = selected_country_code  # Already a readable name
         else:
             df_filtered = df.copy()
             selected_country_label = "All Countries"
@@ -77,7 +90,15 @@ def main():
         selected_country_label = "All Countries"
     
     # Main content area with tabs
-    tab1, tab2, tab3, tab4, tab5 = st.tabs(["📊 Overview", "📈 Visualizations", "🔍 Data Explorer", "📋 Summary Stats", "💾 Export Data"])
+    tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
+        "📊 Overview", 
+        "📈 Visualizations", 
+        "🔍 Data Preview", 
+        "📋 Data Explorer", 
+        "📊 Summary Stats", 
+        "📚 Codebook", 
+        "💾 Export Data"
+    ])
     
     with tab1:
         render_overview_page(df_filtered, metadata)
@@ -86,12 +107,27 @@ def main():
         render_visualizations_page(df_filtered, metadata, selected_variable)
     
     with tab3:
-        render_data_explorer_page(df_filtered, metadata)
+        render_data_preview_page(df_filtered, metadata)
     
     with tab4:
-        render_summary_stats_page(df_filtered, metadata)
+        render_data_explorer_page(df_filtered, metadata)
     
     with tab5:
+        render_summary_stats_page(df_filtered, metadata)
+    
+    with tab6:
+        # Codebook tab with sub-tabs
+        codebook_tab1, codebook_tab2 = st.tabs(["📚 Current Codebook", "📄 Extract from PDF"])
+        
+        with codebook_tab1:
+            display_codebook_info(metadata)
+        
+        with codebook_tab2:
+            display_codebook_extraction_ui()
+            with st.expander("📖 PDF Extraction Instructions"):
+                st.markdown(get_pdf_extraction_instructions())
+    
+    with tab7:
         render_export_page(df_filtered, metadata, selected_country_label)
     
     # Footer
@@ -145,7 +181,11 @@ def render_data_explorer_page(df: pd.DataFrame, metadata: dict):
 
 def render_summary_stats_page(df: pd.DataFrame, metadata: dict):
     """Render the summary statistics page."""
-    st.header("Summary Statistics")
+    st.header("📊 Summary Statistics")
+    
+    # Show that data is labeled
+    codebook_source = metadata.get('codebook_source', 'Unknown')
+    st.info(f"**Data Source:** {codebook_source} - All statistics shown with readable labels")
     
     # Overall statistics
     st.subheader("Dataset Summary")
@@ -170,48 +210,101 @@ def render_summary_stats_page(df: pd.DataFrame, metadata: dict):
         numeric_summary = df[numeric_vars].describe()
         st.dataframe(numeric_summary, use_container_width=True)
     
-    # Categorical variables summary
+    # Categorical variables summary (now with labels)
     categorical_vars = df.select_dtypes(include=['object', 'category']).columns.tolist()
     if len(categorical_vars) > 0:
-        st.subheader("Categorical Variables Summary")
+        st.subheader("Categorical Variables Summary (with Labels)")
         cat_summary = []
         for var in categorical_vars[:10]:  # Limit to first 10
-            var_label, _ = get_variable_info(var, metadata)
+            # var is now the labeled column name (e.g., "Country (COUNTRY)")
             unique_count = df[var].nunique()
             most_common = df[var].mode().iloc[0] if len(df[var].mode()) > 0 else "N/A"
             cat_summary.append({
-                'Variable': var_label,
+                'Variable': var,  # Already labeled
                 'Unique Values': unique_count,
                 'Most Common': most_common
             })
         
         cat_df = pd.DataFrame(cat_summary)
         st.dataframe(cat_df, use_container_width=True)
+        
+        # Show detailed breakdown for a few categorical variables
+        st.subheader("📋 Detailed Categorical Breakdown")
+        
+        # Select a few interesting categorical variables
+        interesting_vars = []
+        for var in categorical_vars[:5]:
+            if df[var].nunique() <= 20:  # Only show variables with reasonable number of categories
+                interesting_vars.append(var)
+        
+        for var in interesting_vars[:3]:  # Show max 3 variables
+            value_counts = df[var].value_counts().head(10)
+            
+            with st.expander(f"{var} - Value Distribution"):
+                st.write("**Top 10 values:**")
+                for value, count in value_counts.items():
+                    percentage = (count / len(df)) * 100
+                    st.write(f"• **{value}**: {count:,} responses ({percentage:.1f}%)")
 
 
 def render_export_page(df: pd.DataFrame, metadata: dict, country_label: str):
     """Render the export data page."""
-    st.header("Export Data")
+    st.header("💾 Export Data")
+    
+    # Show that data is already labeled
+    codebook_source = metadata.get('codebook_source', 'Unknown')
+    st.info(f"**Data Source:** {codebook_source} - Data is exported with readable labels by default")
     
     st.subheader("Download Filtered Dataset")
     
-    # Export options
-    export_format = st.radio("Export Format:", ["CSV", "Excel", "JSON"])
+    # Data format options
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        export_format = st.radio("Export Format:", ["CSV", "Excel", "JSON"])
+    
+    with col2:
+        data_type = st.radio("Data Type:", ["Labeled Data (Default)", "Original Data", "Both"])
     
     if st.button("Generate Download Link"):
         if export_format == "CSV":
-            csv_data = export_to_csv(df)
-            filename = get_export_filename("afrobarometer", "csv", country_label)
+            if data_type == "Original Data":
+                # Load original data for export
+                from app.utils.data_loader import load_afrobarometer_data
+                original_df, _ = load_afrobarometer_data()
+                csv_data = export_to_csv(original_df)
+                filename = get_export_filename("afrobarometer_original", "csv", country_label)
+            elif data_type == "Labeled Data (Default)":
+                csv_data = export_to_csv(df)  # df is already labeled
+                filename = get_export_filename("afrobarometer_labeled", "csv", country_label)
+            else:  # Both
+                # Export labeled data (default)
+                csv_data = export_to_csv(df)
+                filename = get_export_filename("afrobarometer_labeled", "csv", country_label)
+            
             st.download_button(
                 label="Download CSV",
                 data=csv_data,
                 file_name=filename,
                 mime="text/csv"
             )
+            
+            if data_type == "Both":
+                # Also export original data
+                from app.utils.data_loader import load_afrobarometer_data
+                original_df, _ = load_afrobarometer_data()
+                original_csv_data = export_to_csv(original_df)
+                original_filename = get_export_filename("afrobarometer_original", "csv", country_label)
+                st.download_button(
+                    label="Download Original CSV",
+                    data=original_csv_data,
+                    file_name=original_filename,
+                    mime="text/csv"
+                )
         
         elif export_format == "Excel":
-            excel_data = export_to_excel(df, metadata)
-            filename = get_export_filename("afrobarometer", "xlsx", country_label)
+            excel_data = export_to_excel(df, metadata, include_labeled=True)
+            filename = get_export_filename("afrobarometer_labeled", "xlsx", country_label)
             st.download_button(
                 label="Download Excel",
                 data=excel_data,
@@ -220,14 +313,36 @@ def render_export_page(df: pd.DataFrame, metadata: dict, country_label: str):
             )
         
         elif export_format == "JSON":
-            json_data = export_to_json(df)
-            filename = get_export_filename("afrobarometer", "json", country_label)
+            if data_type == "Original Data":
+                from app.utils.data_loader import load_afrobarometer_data
+                original_df, _ = load_afrobarometer_data()
+                json_data = export_to_json(original_df)
+                filename = get_export_filename("afrobarometer_original", "json", country_label)
+            elif data_type == "Labeled Data (Default)":
+                json_data = export_to_json(df)  # df is already labeled
+                filename = get_export_filename("afrobarometer_labeled", "json", country_label)
+            else:  # Both
+                json_data = export_to_json(df)
+                filename = get_export_filename("afrobarometer_labeled", "json", country_label)
+            
             st.download_button(
                 label="Download JSON",
                 data=json_data,
                 file_name=filename,
                 mime="application/json"
             )
+            
+            if data_type == "Both":
+                from app.utils.data_loader import load_afrobarometer_data
+                original_df, _ = load_afrobarometer_data()
+                original_json_data = export_to_json(original_df)
+                original_filename = get_export_filename("afrobarometer_original", "json", country_label)
+                st.download_button(
+                    label="Download Original JSON",
+                    data=original_json_data,
+                    file_name=original_filename,
+                    mime="application/json"
+                )
     
     # Export summary report
     st.subheader("Export Summary Report")
@@ -240,6 +355,49 @@ def render_export_page(df: pd.DataFrame, metadata: dict, country_label: str):
             file_name=filename,
             mime="text/markdown"
         )
+    
+    # Export codebook
+    st.subheader("Export Codebook")
+    if st.button("Generate Codebook Export"):
+        codebook_data = create_codebook_export(metadata)
+        filename = get_export_filename("afrobarometer_codebook", "csv", country_label)
+        st.download_button(
+            label="Download Codebook",
+            data=codebook_data,
+            file_name=filename,
+            mime="text/csv"
+        )
+
+
+def create_codebook_export(metadata: dict) -> str:
+    """Create codebook export in CSV format."""
+    import io
+    
+    codebook_data = []
+    
+    # Add variable labels
+    var_labels = metadata.get('var_labels', {})
+    for var_name, var_label in var_labels.items():
+        codebook_data.append({
+            'Type': 'Variable Label',
+            'Variable': var_name,
+            'Value': '',
+            'Label': var_label
+        })
+    
+    # Add value labels
+    value_labels = metadata.get('value_labels', {})
+    for var_name, labels in value_labels.items():
+        for value, label in labels.items():
+            codebook_data.append({
+                'Type': 'Value Label',
+                'Variable': var_name,
+                'Value': value,
+                'Label': label
+            })
+    
+    codebook_df = pd.DataFrame(codebook_data)
+    return codebook_df.to_csv(index=False)
 
 
 if __name__ == "__main__":

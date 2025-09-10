@@ -46,30 +46,35 @@ def render_country_selector(df: pd.DataFrame, metadata: Dict[str, Any]) -> Tuple
     Render country selector.
     
     Args:
-        df: DataFrame
+        df: DataFrame (with labeled column names)
         metadata: Metadata dictionary
         
     Returns:
         Tuple of (country_variable, selected_country_code)
     """
-    country_var = find_country_variable(df)
+    # Find country variable in labeled columns
+    country_var = None
+    for col in df.columns:
+        if "country" in col.lower() and "(" in col:
+            country_var = col
+            break
     
     if country_var:
-        country_options = get_country_options(df, country_var, metadata)
+        # Get unique countries (values are already labeled)
+        unique_countries = df[country_var].dropna().unique()
         
         st.sidebar.markdown("### 🌍 Country Selection")
-        selected_country_label = st.sidebar.selectbox(
+        selected_country = st.sidebar.selectbox(
             "Select Country:",
-            options=list(country_options.keys()),
+            options=unique_countries,
             index=0
         )
-        selected_country_code = country_options[selected_country_label]
         
         # Show observations count for selected country
-        country_data = df[df[country_var] == selected_country_code]
+        country_data = df[df[country_var] == selected_country]
         st.sidebar.metric("Observations in Selected Country", len(country_data))
         
-        return country_var, selected_country_code
+        return country_var, selected_country
     else:
         st.sidebar.warning("No country variable found in dataset")
         return None, None
@@ -80,7 +85,7 @@ def render_variable_selector(df: pd.DataFrame, metadata: Dict[str, Any]) -> Tupl
     Render variable selector.
     
     Args:
-        df: DataFrame
+        df: DataFrame (with labeled column names)
         metadata: Metadata dictionary
         
     Returns:
@@ -101,19 +106,18 @@ def render_variable_selector(df: pd.DataFrame, metadata: Dict[str, Any]) -> Tupl
     else:
         available_vars = var_types['all']
     
-    # Variable selector with labels
+    # Variable selector with labels - now using column names directly
     var_options = {}
     for var in available_vars[:50]:  # Limit to first 50 for performance
-        var_label, _ = get_variable_info(var, metadata)
-        var_options[f"{var_label} ({var})"] = var
+        # var is now the labeled column name, so we can use it directly
+        var_options[var] = var
     
     if var_options:
-        selected_var_label = st.sidebar.selectbox(
+        selected_var = st.sidebar.selectbox(
             "Select Variable:",
             options=list(var_options.keys()),
             index=0
         )
-        selected_var = var_options[selected_var_label]
     else:
         selected_var = None
     
