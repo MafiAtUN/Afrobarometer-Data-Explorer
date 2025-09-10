@@ -51,12 +51,66 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
+def check_and_download_data():
+    """Check if data is available and provide download option if not."""
+    from download_data import check_data_file, AFROBAROMETER_DATA_URL
+    
+    if check_data_file():
+        return True
+    
+    # Data not found - show download interface
+    st.error("📁 Afrobarometer data file not found!")
+    
+    st.info("""
+    **The Afrobarometer Round 9 data file is required to run this application.**
+    
+    The data file is large (~100MB) and not included in the repository.
+    """)
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        st.subheader("🚀 Automatic Download")
+        if st.button("📥 Download Data File", type="primary"):
+            with st.spinner("Downloading data file... This may take a few minutes."):
+                import subprocess
+                import sys
+                
+                try:
+                    # Run the download script
+                    result = subprocess.run([sys.executable, "download_data.py"], 
+                                          capture_output=True, text=True, input="y\n")
+                    
+                    if result.returncode == 0:
+                        st.success("✅ Data downloaded successfully!")
+                        st.rerun()  # Reload the app
+                    else:
+                        st.error(f"❌ Download failed: {result.stderr}")
+                        
+                except Exception as e:
+                    st.error(f"❌ Download error: {str(e)}")
+    
+    with col2:
+        st.subheader("📋 Manual Download")
+        st.markdown(f"""
+        **Download manually from:**
+        
+        [🔗 Official Afrobarometer Data]({AFROBAROMETER_DATA_URL})
+        
+        **Save to:** `data/raw_data/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav`
+        """)
+    
+    st.stop()
+
 def main():
     """Main application function."""
     
     # Header
     st.markdown('<h1 class="main-header">🌍 Afrobarometer Data Explorer</h1>', unsafe_allow_html=True)
     st.markdown("### Interactive Dashboard for Afrobarometer Round 9 (39 Countries)")
+    
+    # Check if data is available
+    check_and_download_data()
     
     # Load data
     with st.spinner("Loading Afrobarometer data..."):

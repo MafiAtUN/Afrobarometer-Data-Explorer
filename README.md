@@ -50,12 +50,28 @@ Afrobarometer/
 
 ## 🚀 Quick Start
 
-### 1. Setup Environment
+### 1. Clone the Repository
 
 ```bash
-# Clone or navigate to the project directory
-cd Afrobarometer
+# Clone the repository
+git clone https://github.com/YOUR_USERNAME/Afrobarometer-Data-Explorer.git
+cd Afrobarometer-Data-Explorer
+```
 
+### 2. Download the Data
+
+The Afrobarometer data file is large (~100MB) and not included in the repository. Download it automatically:
+
+```bash
+# Download the official data file
+python download_data.py
+```
+
+**Alternative:** Download manually from the [official Afrobarometer website](https://www.afrobarometer.org/wp-content/uploads/2025/06/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav) and place it in `data/raw_data/`
+
+### 3. Setup Environment
+
+```bash
 # Run the launcher script (handles everything automatically)
 ./run_app.sh
 ```
@@ -238,7 +254,17 @@ flake8 app/
 - **Dataset**: Afrobarometer Round 9 (39 countries)
 - **File**: R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav
 - **Codebook**: AB_R9.MergeCodebook_25Jun24.final_.pdf
+- **Official Data URL**: [Download from Afrobarometer](https://www.afrobarometer.org/wp-content/uploads/2025/06/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav)
 - **Source**: [Afrobarometer](https://www.afrobarometer.org/)
+
+### 📥 **Data Download**
+
+The data file is **not included** in this repository due to its large size (~100MB). Users must download it separately:
+
+1. **Automatic Download**: Run `python download_data.py`
+2. **Manual Download**: Visit the [official URL](https://www.afrobarometer.org/wp-content/uploads/2025/06/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav) and save to `data/raw_data/`
+
+The application will guide you through the download process if the data file is missing.
 
 ## 🤝 Contributing
 
