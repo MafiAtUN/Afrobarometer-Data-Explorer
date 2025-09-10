@@ -1,6 +1,14 @@
 # 🌍 Afrobarometer Data Explorer
 
-A professional, modular data exploration platform for Afrobarometer Round 9 survey data, featuring both a Jupyter notebook for detailed analysis and a refactored Streamlit web application for interactive exploration.
+A professional, modular data exploration platform for Afrobarometer Round 9 survey data with **complete human-readable labeling**. Features both a Jupyter notebook for detailed analysis and a comprehensive Streamlit web application with labeled data throughout.
+
+## ✨ **Key Features**
+
+- **🎯 Complete Data Labeling**: All 421 variables and 53,444 observations display with human-readable labels
+- **📚 Official Codebook Integration**: Uses official Afrobarometer Round 9 code list
+- **🔍 Interactive Data Explorer**: Filter, visualize, and analyze with labeled data
+- **📊 Professional Visualizations**: Charts show meaningful labels instead of codes
+- **💾 Smart Export**: Download data with readable headers and values
 
 ## 🏗️ Project Structure
 
@@ -11,11 +19,15 @@ Afrobarometer/
 │   │   └── sidebar.py          # Sidebar with filters and controls
 │   ├── pages/                  # Page components
 │   │   ├── overview.py         # Dataset overview page
-│   │   └── visualizations.py   # Data visualizations page
+│   │   ├── visualizations.py   # Data visualizations page
+│   │   └── data_preview.py     # Interactive data preview page
 │   ├── utils/                  # Utility modules
-│   │   ├── data_loader.py      # Data loading and processing
+│   │   ├── data_loader.py      # Data loading with labeling
 │   │   ├── visualizations.py   # Chart creation functions
-│   │   └── export.py           # Data export functionality
+│   │   ├── export.py           # Data export functionality
+│   │   ├── codebook_handler.py # Codebook management
+│   │   ├── official_codebook_loader.py # Official codebook integration
+│   │   └── pdf_codebook_extractor.py # PDF codebook extraction
 │   └── __init__.py
 ├── config/                     # Configuration
 │   ├── settings.py            # Application settings
@@ -23,11 +35,14 @@ Afrobarometer/
 ├── data/                      # Data files
 │   ├── raw_data/             # Original SPSS files
 │   └── reference/            # Codebooks and documentation
+│       ├── AB_R9.MergeCodebook_25Jun24.final_.pdf # Official PDF codebook
+│       └── afrobarometer_round9_codelist.xlsx     # Official Excel code list
 ├── tests/                    # Test files
 ├── docs/                     # Documentation
 ├── afrobarometer_env/        # Virtual environment
 ├── app.py                    # Main Streamlit application
 ├── afrobarometer_data_analysis.ipynb  # Jupyter notebook
+├── extract_pdf_codebook.py  # PDF codebook extraction utility
 ├── requirements.txt          # Python dependencies
 ├── run_app.sh               # Application launcher
 └── README.md                # This file
@@ -65,13 +80,26 @@ The app will open in your browser at: **http://localhost:8501**
 
 ## 📊 Features
 
+### 🏷️ **Complete Data Labeling System**
+
+**Before (Raw Data):**
+- Column headers: `Q1`, `Q2`, `COUNTRY`, `URBRUR`
+- Data values: `1`, `2`, `3`, `4`, `5`, `8`, `9`
+- Country codes: `2`, `3`, `4`, `16`, `28`, `33`
+
+**After (Labeled Data):**
+- Column headers: `Q1. Age (Q1)`, `Q2. Language spoken in home (Q2)`, `Country (COUNTRY)`, `Urban or Rural Primary Sampling Unit (URBRUR)`
+- Data values: `Very bad`, `Fairly bad`, `Neither good nor bad`, `Fairly good`, `Very good`, `Refused`, `Don't know`
+- Country names: `Angola`, `Benin`, `Botswana`, `Kenya`, `Nigeria`, `South Africa`
+
 ### 🌐 Streamlit Web Application
 
 #### **Interactive Dashboard**
-- **5 Comprehensive Tabs**: Overview, Visualizations, Data Explorer, Summary Stats, Export
-- **Real-time Filtering**: Filter by country and variable type
+- **7 Comprehensive Tabs**: Overview, Visualizations, Data Preview, Summary Stats, Export, Codebook, PDF Extraction
+- **Real-time Filtering**: Filter by country and variable type with labeled options
 - **Responsive Design**: Works on desktop and mobile devices
 - **Professional UI**: Clean, intuitive interface with custom styling
+- **Labeled Everything**: All data displays with human-readable labels
 
 #### **Data Exploration**
 - **Country Selection**: Filter data by any of the 39 countries
