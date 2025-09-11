@@ -7,12 +7,13 @@ import pandas as pd
 from pathlib import Path
 
 # Import our custom modules
-from app.utils.data_loader import (
-    load_afrobarometer_data, 
-    filter_data_by_country, 
-    find_country_variable,
+from app.utils.preprocessed_data_loader import (
+    load_preprocessed_data,
+    get_country_list,
     get_variable_info,
-    get_variable_types
+    filter_data_by_country,
+    get_sample_data,
+    get_data_summary
 )
 from app.utils.codebook_handler import display_codebook_info
 from app.components.sidebar import render_sidebar
@@ -56,33 +57,26 @@ def main():
     st.markdown('<h1 class="main-header">🌍 Afrobarometer Data Explorer</h1>', unsafe_allow_html=True)
     st.markdown("### Interactive Dashboard for Afrobarometer Round 9 (39 Countries)")
     
-    # Load data
-    with st.spinner("Loading Afrobarometer data..."):
-        df, metadata = load_afrobarometer_data(str(DATA_FILE))
+    # Load preprocessed data
+    with st.spinner("Loading preprocessed Afrobarometer data..."):
+        df, metadata = load_preprocessed_data()
     
     if df is None:
-        st.error("Failed to load data. Please check the data file path.")
+        st.error("Failed to load preprocessed data. Please run the preprocessing script first.")
+        st.info("💡 **To create the preprocessed dataset, run:**")
+        st.code("python preprocess_data.py", language="bash")
         st.stop()
+    
+    # Get available countries
+    available_countries = get_country_list(df)
     
     # Render sidebar and get selections
     selected_country_code, selected_variable, variable_type = render_sidebar(df, metadata)
     
     # Filter data by country if selected
     if selected_country_code is not None:
-        # selected_country_code is now the country name (e.g., "Angola")
-        # Find the country column in the labeled DataFrame
-        country_var = None
-        for col in df.columns:
-            if "country" in col.lower() and "(" in col:
-                country_var = col
-                break
-        
-        if country_var:
-            df_filtered = df[df[country_var] == selected_country_code].copy()
-            selected_country_label = selected_country_code  # Already a readable name
-        else:
-            df_filtered = df.copy()
-            selected_country_label = "All Countries"
+        df_filtered = filter_data_by_country(df, [selected_country_code])
+        selected_country_label = selected_country_code
     else:
         df_filtered = df.copy()
         selected_country_label = "All Countries"
