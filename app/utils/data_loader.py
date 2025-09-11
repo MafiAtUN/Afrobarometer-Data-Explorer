@@ -31,39 +31,95 @@ def load_afrobarometer_data(data_path: str = "data/raw_data/afrobarometer_round9
             st.markdown("[Afrobarometer Official Data](https://www.afrobarometer.org/data/merged-data/)")
             return None, None
         
-        # Load Parquet data with better error handling
-        try:
-            df = pd.read_parquet(data_path)
-            print(f"Successfully loaded Parquet file: {data_path}")
-        except Exception as parquet_error:
-            st.error(f"Error reading Parquet file: {parquet_error}")
-            st.info("Attempting to recreate the Parquet file...")
+        # Load Parquet data with multiple fallback methods
+        df = None
+        parquet_error = None
+        
+        # Try different methods to load the Parquet file
+        methods = [
+            ("pandas with pyarrow", lambda: pd.read_parquet(data_path, engine='pyarrow')),
+            ("pandas with auto", lambda: pd.read_parquet(data_path, engine='auto')),
+            ("pandas default", lambda: pd.read_parquet(data_path))
+        ]
+        
+        for method_name, method_func in methods:
+            try:
+                df = method_func()
+                print(f"Successfully loaded Parquet file using {method_name}: {data_path}")
+                break
+            except Exception as e:
+                parquet_error = e
+                print(f"Failed to load with {method_name}: {e}")
+                continue
+        
+        if df is None:
+            st.warning(f"Parquet loading failed with all methods. Last error: {parquet_error}")
+            st.info("Falling back to loading from original .sav file...")
             
-            # Try to recreate the Parquet file from the original .sav
+            # Fallback: Try to load from the original .sav file
             sav_file = data_path.replace('.parquet', '.sav').replace('afrobarometer_round9_data', 'R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3')
             if Path(sav_file).exists():
-                st.info("Found original .sav file. Please run: python convert_to_parquet.py")
+                try:
+                    import pyreadstat
+                    df, meta = pyreadstat.read_sav(sav_file)
+                    print(f"Successfully loaded from .sav file: {sav_file}")
+                    
+                    # Process metadata from .sav file
+                    var_labels = {}
+                    value_labels = {}
+                    
+                    if hasattr(meta, 'column_labels') and meta.column_labels:
+                        if isinstance(meta.column_labels, dict):
+                            var_labels = meta.column_labels
+                        elif isinstance(meta.column_labels, list):
+                            column_names = df.columns.tolist()
+                            var_labels = {col: label for col, label in zip(column_names, meta.column_labels) if label}
+                    
+                    if hasattr(meta, 'value_labels') and meta.value_labels:
+                        if isinstance(meta.value_labels, dict):
+                            value_labels = meta.value_labels
+                        elif isinstance(meta.value_labels, list):
+                            column_names = df.columns.tolist()
+                            value_labels = {col: labels for col, labels in zip(column_names, meta.value_labels) if labels}
+                    
+                    # Create metadata dictionary
+                    metadata_dict = {
+                        'var_labels': var_labels,
+                        'value_labels': value_labels,
+                        'file_encoding': getattr(meta, 'file_encoding', 'unknown'),
+                        'file_format_version': getattr(meta, 'file_format_version', 'unknown'),
+                        'creation_time': getattr(meta, 'creation_time', 'unknown'),
+                        'modification_time': getattr(meta, 'modification_time', 'unknown'),
+                        'variable_count': len(df.columns),
+                        'case_count': len(df)
+                    }
+                    
+                except Exception as sav_error:
+                    st.error(f"Error loading from .sav file: {sav_error}")
+                    st.info("Please run: python convert_to_parquet.py")
+                    return None, None
             else:
-                st.info("Original .sav file not found. Please download the data first.")
-            return None, None
+                st.error("Original .sav file not found. Please download the data first.")
+                return None, None
         
-        # Load metadata from JSON file
-        metadata_path = data_path.replace('.parquet', '_metadata.json')
-        if Path(metadata_path).exists():
-            with open(metadata_path, 'r', encoding='utf-8') as f:
-                metadata_dict = json.load(f)
-        else:
-            # Fallback: create basic metadata
-            metadata_dict = {
-                'var_labels': {},
-                'value_labels': {},
-                'file_encoding': 'unknown',
-                'file_format_version': 'parquet',
-                'creation_time': 'unknown',
-                'modification_time': 'unknown',
-                'variable_count': len(df.columns),
-                'case_count': len(df)
-            }
+        # Load metadata from JSON file (only if we loaded from Parquet)
+        if 'metadata_dict' not in locals():
+            metadata_path = data_path.replace('.parquet', '_metadata.json')
+            if Path(metadata_path).exists():
+                with open(metadata_path, 'r', encoding='utf-8') as f:
+                    metadata_dict = json.load(f)
+            else:
+                # Fallback: create basic metadata
+                metadata_dict = {
+                    'var_labels': {},
+                    'value_labels': {},
+                    'file_encoding': 'unknown',
+                    'file_format_version': 'parquet',
+                    'creation_time': 'unknown',
+                    'modification_time': 'unknown',
+                    'variable_count': len(df.columns),
+                    'case_count': len(df)
+                }
         
         # Create metadata dictionary in expected format
         metadata = {
