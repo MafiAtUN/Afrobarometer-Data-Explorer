@@ -39,9 +39,18 @@ def convert_sav_to_parquet():
         print(f"   Shape: {df.shape}")
         print(f"   Columns: {len(df.columns)}")
         
+        # Clean data types for Streamlit compatibility
+        print("\n🧹 Cleaning data types for Streamlit compatibility...")
+        
+        # Convert object columns to string to avoid Arrow serialization issues
+        for col in df.columns:
+            if df[col].dtype == 'object':
+                # Convert to string, handling NaN values
+                df[col] = df[col].astype(str).replace('nan', None)
+        
         # Save as Parquet (much more efficient)
         print("\n💾 Saving as Parquet...")
-        df.to_parquet(parquet_file, index=False, compression='snappy')
+        df.to_parquet(parquet_file, index=False, compression='snappy', engine='pyarrow')
         
         # Save metadata as JSON
         print("💾 Saving metadata...")

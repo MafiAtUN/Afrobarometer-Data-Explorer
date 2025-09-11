@@ -11,6 +11,30 @@ import streamlit as st
 from app.utils.codebook_handler import enhance_metadata_with_codebook
 
 
+def clean_dataframe_for_streamlit(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Clean DataFrame for Streamlit compatibility by fixing data types.
+    
+    Args:
+        df: DataFrame to clean
+        
+    Returns:
+        Cleaned DataFrame compatible with Streamlit
+    """
+    df_clean = df.copy()
+    
+    # Convert object columns to string to avoid Arrow serialization issues
+    for col in df_clean.columns:
+        if df_clean[col].dtype == 'object':
+            # Convert to string, handling NaN values properly
+            df_clean[col] = df_clean[col].astype(str)
+            # Replace 'nan' strings with None for better display
+            df_clean[col] = df_clean[col].replace('nan', None)
+            df_clean[col] = df_clean[col].replace('None', None)
+    
+    return df_clean
+
+
 @st.cache_data(ttl=3600)  # Cache for 1 hour
 def load_afrobarometer_data(data_path: str = "data/raw_data/afrobarometer_round9_data.parquet") -> Tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
     """
@@ -133,6 +157,9 @@ def load_afrobarometer_data(data_path: str = "data/raw_data/afrobarometer_round9
         
         # Apply labeled column names
         df_labeled = get_dataframe_with_labeled_columns(df, enhanced_metadata)
+        
+        # Clean data types for Streamlit compatibility
+        df_labeled = clean_dataframe_for_streamlit(df_labeled)
         
         return df_labeled, enhanced_metadata
         
