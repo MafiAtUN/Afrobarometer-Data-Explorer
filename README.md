@@ -109,16 +109,36 @@ The app will open in your browser at: **http://localhost:8501**
 - **Metadata Export**: Include variable labels in Excel files
 - **Summary Reports**: Generate comprehensive markdown reports
 
-### 📓 Jupyter Notebook
+### 📓 Jupyter Notebook (`afrobarometer_data_analysis.ipynb`)
 
-#### **Comprehensive Analysis**
-- **Data Loading**: Reads SPSS files with full metadata preservation
-- **Dataset Exploration**: Overview, column information, data types
-- **Metadata Analysis**: Variable labels and value labels from SPSS format
-- **Missing Values Analysis**: Detailed missing data assessment
-- **Country Distribution**: Automatic detection and analysis
-- **Data Visualization**: Missing values plots, distribution histograms
-- **Data Export**: Save in CSV and Parquet formats
+#### **Purpose & Target Audience**
+The Jupyter notebook is designed for **researchers and analysts** who prefer working with notebooks over web applications. It provides direct access to the processed Afrobarometer data from the GitHub repository, enabling detailed statistical analysis and custom research workflows.
+
+#### **Key Features**
+- **🌐 Direct GitHub Access**: Loads data directly from the repository without local file downloads
+- **📊 Comprehensive Analysis**: Dataset overview, country distribution, survey questions analysis
+- **🔍 Interactive Tools**: Built-in functions for variable analysis, country filtering, and topic-based question search
+- **📈 Advanced Visualizations**: Professional charts and graphs for research presentations
+- **💾 Flexible Export**: Multiple export formats (CSV, Excel, Parquet) with timestamped filenames
+- **🎯 Survey Focus**: Specialized analysis for Q3-Q116 survey questions
+
+#### **Analysis Capabilities**
+- **Dataset Overview**: Complete statistics and data quality assessment
+- **Country Analysis**: Geographic distribution and UN country grouping analysis
+- **Survey Questions**: Automatic identification and analysis of Q3-Q116 questions
+- **Data Quality**: Missing values analysis and completeness metrics
+- **Interactive Functions**: 
+  - `analyze_variable()` - Deep dive into any variable
+  - `filter_by_country()` - Country-specific analysis
+  - `get_questions_by_topic()` - Topic-based question discovery
+- **Export Tools**: Export filtered data and summary statistics
+
+#### **Why Use the Notebook?**
+- **🔬 Research Flexibility**: Custom analysis workflows and statistical modeling
+- **📝 Reproducible Research**: Shareable code and analysis steps
+- **🎓 Educational Value**: Learn data analysis techniques with real survey data
+- **⚡ No Setup Required**: Direct access to processed data from GitHub
+- **🔄 Version Control**: Track analysis changes and collaborate with others
 
 ## 🔧 Technical Architecture
 
@@ -199,10 +219,34 @@ The project includes a comprehensive data preprocessing pipeline (`preprocess_da
 
 ### **Jupyter Notebook**
 
-1. **Load Data**: Run cells to load and explore the dataset
-2. **Analyze Variables**: Use provided code to analyze specific variables
-3. **Create Visualizations**: Customize plots for your analysis
-4. **Export Data**: Save processed data for further analysis
+#### **Getting Started**
+1. **Open the Notebook**: Launch `afrobarometer_data_analysis.ipynb` in Jupyter Lab/Notebook
+2. **Install Dependencies**: Run the first cell to install required packages
+3. **Load Data**: Execute cells to load data directly from GitHub repository
+4. **Explore Overview**: Review dataset statistics and structure
+
+#### **Interactive Analysis**
+```python
+# Analyze any variable in detail
+analyze_variable('Country (COUNTRY)')
+
+# Filter data for specific country
+nigeria_data = filter_by_country('Nigeria')
+
+# Find questions by topic
+democracy_questions = get_questions_by_topic('democracy')
+
+# Export filtered data
+export_data(nigeria_data, "nigeria_analysis")
+```
+
+#### **Research Workflow**
+1. **Data Exploration**: Use built-in functions to explore the dataset
+2. **Country Analysis**: Filter and analyze specific countries
+3. **Survey Questions**: Focus on Q3-Q116 questions for your research
+4. **Custom Analysis**: Add your own analysis cells
+5. **Export Results**: Save data and visualizations for your research
+6. **Share Notebook**: Collaborate with other researchers
 
 ## 🛠️ Development
 
