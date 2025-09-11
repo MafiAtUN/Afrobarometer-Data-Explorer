@@ -25,37 +25,14 @@ def export_to_csv(df: pd.DataFrame, filename: str = None) -> str:
     return df.to_csv(index=False)
 
 
-def export_labeled_data_to_csv(df: pd.DataFrame, metadata: Dict[str, Any], filename: str = None) -> str:
+def export_to_excel(df: pd.DataFrame, metadata: Dict[str, Any], filename: str = None) -> bytes:
     """
-    Export DataFrame with readable labels to CSV format.
+    Export DataFrame to Excel format with metadata.
     
     Args:
         df: DataFrame to export
         metadata: Metadata dictionary
         filename: Optional filename
-        
-    Returns:
-        CSV data as string
-    """
-    if filename is None:
-        filename = f"afrobarometer_labeled_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-    
-    from app.utils.data_loader import get_labeled_dataframe
-    df_labeled = get_labeled_dataframe(df, metadata)
-    
-    return df_labeled.to_csv(index=False)
-
-
-def export_to_excel(df: pd.DataFrame, metadata: Dict[str, Any], filename: str = None, 
-                   include_labeled: bool = True) -> bytes:
-    """
-    Export DataFrame to Excel format with metadata and labeled data.
-    
-    Args:
-        df: DataFrame to export
-        metadata: Metadata dictionary
-        filename: Optional filename
-        include_labeled: Whether to include labeled data sheets
         
     Returns:
         Excel data as bytes
@@ -68,12 +45,6 @@ def export_to_excel(df: pd.DataFrame, metadata: Dict[str, Any], filename: str = 
     with pd.ExcelWriter(excel_buffer, engine='openpyxl') as writer:
         # Write main data
         df.to_excel(writer, sheet_name='Data', index=False)
-        
-        # Add labeled data if requested
-        if include_labeled:
-            from app.utils.data_loader import get_labeled_dataframe
-            df_labeled = get_labeled_dataframe(df, metadata)
-            df_labeled.to_excel(writer, sheet_name='Labeled_Data', index=False)
         
         # Add metadata sheet if available
         if metadata.get('var_labels'):
@@ -97,23 +68,6 @@ def export_to_excel(df: pd.DataFrame, metadata: Dict[str, Any], filename: str = 
             if value_labels_data:
                 value_labels_df = pd.DataFrame(value_labels_data)
                 value_labels_df.to_excel(writer, sheet_name='Value_Labels', index=False)
-        
-        # Add data summary sheet
-        summary_data = []
-        for col in df.columns:
-            var_label = metadata.get('var_labels', {}).get(col, col)
-            summary_data.append({
-                'Variable': col,
-                'Label': var_label,
-                'Data_Type': str(df[col].dtype),
-                'Missing_Count': df[col].isnull().sum(),
-                'Missing_Percentage': (df[col].isnull().sum() / len(df)) * 100,
-                'Unique_Values': df[col].nunique(),
-                'Has_Value_Labels': col in metadata.get('value_labels', {})
-            })
-        
-        summary_df = pd.DataFrame(summary_data)
-        summary_df.to_excel(writer, sheet_name='Data_Summary', index=False)
     
     return excel_buffer.getvalue()
 

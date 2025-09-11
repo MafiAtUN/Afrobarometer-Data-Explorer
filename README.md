@@ -1,14 +1,6 @@
 # 🌍 Afrobarometer Data Explorer
 
-A professional, modular data exploration platform for Afrobarometer Round 9 survey data with **complete human-readable labeling**. Features both a Jupyter notebook for detailed analysis and a comprehensive Streamlit web application with labeled data throughout.
-
-## ✨ **Key Features**
-
-- **🎯 Complete Data Labeling**: All 421 variables and 53,444 observations display with human-readable labels
-- **📚 Official Codebook Integration**: Uses official Afrobarometer Round 9 code list
-- **🔍 Interactive Data Explorer**: Filter, visualize, and analyze with labeled data
-- **📊 Professional Visualizations**: Charts show meaningful labels instead of codes
-- **💾 Smart Export**: Download data with readable headers and values
+A professional, modular data exploration platform for Afrobarometer Round 9 survey data, featuring both a Jupyter notebook for detailed analysis and a refactored Streamlit web application for interactive exploration.
 
 ## 🏗️ Project Structure
 
@@ -19,15 +11,11 @@ Afrobarometer/
 │   │   └── sidebar.py          # Sidebar with filters and controls
 │   ├── pages/                  # Page components
 │   │   ├── overview.py         # Dataset overview page
-│   │   ├── visualizations.py   # Data visualizations page
-│   │   └── data_preview.py     # Interactive data preview page
+│   │   └── visualizations.py   # Data visualizations page
 │   ├── utils/                  # Utility modules
-│   │   ├── data_loader.py      # Data loading with labeling
+│   │   ├── data_loader.py      # Data loading and processing
 │   │   ├── visualizations.py   # Chart creation functions
-│   │   ├── export.py           # Data export functionality
-│   │   ├── codebook_handler.py # Codebook management
-│   │   ├── official_codebook_loader.py # Official codebook integration
-│   │   └── pdf_codebook_extractor.py # PDF codebook extraction
+│   │   └── export.py           # Data export functionality
 │   └── __init__.py
 ├── config/                     # Configuration
 │   ├── settings.py            # Application settings
@@ -35,14 +23,11 @@ Afrobarometer/
 ├── data/                      # Data files
 │   ├── raw_data/             # Original SPSS files
 │   └── reference/            # Codebooks and documentation
-│       ├── AB_R9.MergeCodebook_25Jun24.final_.pdf # Official PDF codebook
-│       └── afrobarometer_round9_codelist.xlsx     # Official Excel code list
 ├── tests/                    # Test files
 ├── docs/                     # Documentation
 ├── afrobarometer_env/        # Virtual environment
 ├── app.py                    # Main Streamlit application
 ├── afrobarometer_data_analysis.ipynb  # Jupyter notebook
-├── extract_pdf_codebook.py  # PDF codebook extraction utility
 ├── requirements.txt          # Python dependencies
 ├── run_app.sh               # Application launcher
 └── README.md                # This file
@@ -50,28 +35,12 @@ Afrobarometer/
 
 ## 🚀 Quick Start
 
-### 1. Clone the Repository
+### 1. Setup Environment
 
 ```bash
-# Clone the repository
-git clone https://github.com/YOUR_USERNAME/Afrobarometer-Data-Explorer.git
-cd Afrobarometer-Data-Explorer
-```
+# Clone or navigate to the project directory
+cd Afrobarometer
 
-### 2. Download the Data
-
-The Afrobarometer data file is large (~100MB) and not included in the repository. Download it automatically:
-
-```bash
-# Download the official data file
-python download_data.py
-```
-
-**Alternative:** Download manually from the [official Afrobarometer website](https://www.afrobarometer.org/wp-content/uploads/2025/06/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav) and place it in `data/raw_data/`
-
-### 3. Setup Environment
-
-```bash
 # Run the launcher script (handles everything automatically)
 ./run_app.sh
 ```
@@ -96,26 +65,13 @@ The app will open in your browser at: **http://localhost:8501**
 
 ## 📊 Features
 
-### 🏷️ **Complete Data Labeling System**
-
-**Before (Raw Data):**
-- Column headers: `Q1`, `Q2`, `COUNTRY`, `URBRUR`
-- Data values: `1`, `2`, `3`, `4`, `5`, `8`, `9`
-- Country codes: `2`, `3`, `4`, `16`, `28`, `33`
-
-**After (Labeled Data):**
-- Column headers: `Q1. Age (Q1)`, `Q2. Language spoken in home (Q2)`, `Country (COUNTRY)`, `Urban or Rural Primary Sampling Unit (URBRUR)`
-- Data values: `Very bad`, `Fairly bad`, `Neither good nor bad`, `Fairly good`, `Very good`, `Refused`, `Don't know`
-- Country names: `Angola`, `Benin`, `Botswana`, `Kenya`, `Nigeria`, `South Africa`
-
 ### 🌐 Streamlit Web Application
 
 #### **Interactive Dashboard**
-- **7 Comprehensive Tabs**: Overview, Visualizations, Data Preview, Summary Stats, Export, Codebook, PDF Extraction
-- **Real-time Filtering**: Filter by country and variable type with labeled options
+- **5 Comprehensive Tabs**: Overview, Visualizations, Data Explorer, Summary Stats, Export
+- **Real-time Filtering**: Filter by country and variable type
 - **Responsive Design**: Works on desktop and mobile devices
 - **Professional UI**: Clean, intuitive interface with custom styling
-- **Labeled Everything**: All data displays with human-readable labels
 
 #### **Data Exploration**
 - **Country Selection**: Filter data by any of the 39 countries
@@ -252,19 +208,28 @@ flake8 app/
 ## 📄 Data Source
 
 - **Dataset**: Afrobarometer Round 9 (39 countries)
-- **File**: R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav
+- **Original File**: R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav
+- **Optimized File**: afrobarometer_round9_data.parquet (83.9% size reduction)
 - **Codebook**: AB_R9.MergeCodebook_25Jun24.final_.pdf
-- **Official Data URL**: [Download from Afrobarometer](https://www.afrobarometer.org/wp-content/uploads/2025/06/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav)
+- **Official Data Source**: [Afrobarometer Merged Data](https://www.afrobarometer.org/data/merged-data/)
 - **Source**: [Afrobarometer](https://www.afrobarometer.org/)
 
-### 📥 **Data Download**
+### 📥 **Data Download & Conversion**
 
-The data file is **not included** in this repository due to its large size (~100MB). Users must download it separately:
+The original `.sav` file is **not included** in this repository due to its large size (67MB). Instead, we use an optimized Parquet format (10.8MB) that preserves all data and metadata.
 
-1. **Automatic Download**: Run `python download_data.py`
-2. **Manual Download**: Visit the [official URL](https://www.afrobarometer.org/wp-content/uploads/2025/06/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav) and save to `data/raw_data/`
+**Setup Process:**
+1. **Download Original Data**: Run `python download_data.py`
+2. **Convert to Parquet**: Run `python convert_to_parquet.py`
+3. **Manual Download**: Visit [Afrobarometer Merged Data](https://www.afrobarometer.org/data/merged-data/) and save to `data/raw_data/`
 
-The application will guide you through the download process if the data file is missing.
+**File Size Comparison:**
+- Original .sav: 67.3 MB
+- Optimized .parquet: 10.6 MB  
+- Metadata JSON: 0.3 MB
+- **Total reduction: 83.9%**
+
+The application will guide you through the download and conversion process if the data files are missing.
 
 ## 🤝 Contributing
 

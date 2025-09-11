@@ -39,13 +39,13 @@ def create_missing_values_heatmap(df: pd.DataFrame, max_vars: int = 20) -> go.Fi
 def create_distribution_plot(df: pd.DataFrame, var_name: str, var_label: str, 
                            value_labels: Dict = None, is_numeric: bool = True) -> go.Figure:
     """
-    Create distribution plot for a variable with enhanced labeling.
+    Create distribution plot for a variable.
     
     Args:
-        df: DataFrame (should already contain labeled data)
+        df: DataFrame
         var_name: Variable name
         var_label: Variable label
-        value_labels: Value labels dictionary (for fallback)
+        value_labels: Value labels dictionary
         is_numeric: Whether variable is numeric
         
     Returns:
@@ -56,26 +56,15 @@ def create_distribution_plot(df: pd.DataFrame, var_name: str, var_label: str,
             df, 
             x=var_name,
             title=f"Distribution of {var_label}",
-            nbins=30,
-            labels={var_name: var_label}
+            nbins=30
         )
     else:
-        # Categorical variable - data should already be labeled
+        # Categorical variable
         value_counts = df[var_name].value_counts().head(15)
         
-        # If data is still numeric, apply labels
-        if value_labels and any(isinstance(x, (int, float)) for x in value_counts.index if pd.notna(x)):
-            labeled_counts = {}
-            for value, count in value_counts.items():
-                if pd.notna(value):
-                    if isinstance(value, (int, float)) and value in value_labels:
-                        label = value_labels[value]
-                    else:
-                        label = str(value)
-                    labeled_counts[label] = count
-                else:
-                    labeled_counts["Missing"] = count
-            value_counts = pd.Series(labeled_counts)
+        # Apply value labels if available
+        if value_labels:
+            value_counts.index = [value_labels.get(x, x) for x in value_counts.index]
         
         fig = px.bar(
             x=value_counts.values,
@@ -113,38 +102,26 @@ def create_box_plot(df: pd.DataFrame, var_name: str, var_label: str) -> go.Figur
 def create_pie_chart(df: pd.DataFrame, var_name: str, var_label: str, 
                     value_labels: Dict = None) -> go.Figure:
     """
-    Create pie chart for categorical variable with enhanced labeling.
+    Create pie chart for categorical variable.
     
     Args:
-        df: DataFrame (should already contain labeled data)
+        df: DataFrame
         var_name: Variable name
         var_label: Variable label
-        value_labels: Value labels dictionary (for fallback)
+        value_labels: Value labels dictionary
         
     Returns:
         Plotly figure
     """
     value_counts = df[var_name].value_counts().head(10)
     
-    # If data is still numeric, apply labels
-    if value_labels and any(isinstance(x, (int, float)) for x in value_counts.index if pd.notna(x)):
-        labeled_counts = {}
-        for value, count in value_counts.items():
-            if pd.notna(value):
-                if isinstance(value, (int, float)) and value in value_labels:
-                    label = value_labels[value]
-                else:
-                    label = str(value)
-                labeled_counts[label] = count
-            else:
-                labeled_counts["Missing"] = count
-        value_counts = pd.Series(labeled_counts)
+    if value_labels:
+        value_counts.index = [value_labels.get(x, x) for x in value_counts.index]
     
     fig = px.pie(
         values=value_counts.values,
         names=value_counts.index,
-        title=f"Distribution of {var_label}",
-        color_discrete_sequence=px.colors.qualitative.Set3
+        title=f"Distribution of {var_label}"
     )
     fig.update_layout(height=400)
     return fig
@@ -275,109 +252,4 @@ def create_summary_metrics_plot(df: pd.DataFrame, numeric_vars: list) -> go.Figu
     )
     
     fig.update_layout(height=600, showlegend=False, title_text="Summary Statistics")
-    return fig
-
-
-def create_enhanced_categorical_plot(df: pd.DataFrame, var_name: str, var_label: str, 
-                                   value_labels: Dict = None, plot_type: str = 'bar') -> go.Figure:
-    """
-    Create enhanced categorical plot with better labeling and formatting.
-    
-    Args:
-        df: DataFrame
-        var_name: Variable name
-        var_label: Variable label
-        value_labels: Value labels dictionary
-        plot_type: Type of plot ('bar', 'pie', 'horizontal_bar')
-        
-    Returns:
-        Plotly figure
-    """
-    value_counts = df[var_name].value_counts()
-    
-    # Apply value labels if available
-    if value_labels:
-        labeled_counts = {}
-        for value, count in value_counts.items():
-            if pd.notna(value):
-                label = value_labels.get(value, f"Unknown ({value})")
-                labeled_counts[label] = count
-            else:
-                labeled_counts["Missing"] = count
-        value_counts = pd.Series(labeled_counts)
-    
-    # Limit to top 15 categories for readability
-    value_counts = value_counts.head(15)
-    
-    if plot_type == 'pie':
-        fig = px.pie(
-            values=value_counts.values,
-            names=value_counts.index,
-            title=f"Distribution of {var_label}",
-            color_discrete_sequence=px.colors.qualitative.Set3
-        )
-    elif plot_type == 'horizontal_bar':
-        fig = px.bar(
-            x=value_counts.values,
-            y=value_counts.index,
-            orientation='h',
-            title=f"Distribution of {var_label}",
-            labels={'x': 'Count', 'y': var_label},
-            color=value_counts.values,
-            color_continuous_scale='Blues'
-        )
-    else:  # default to vertical bar
-        fig = px.bar(
-            x=value_counts.index,
-            y=value_counts.values,
-            title=f"Distribution of {var_label}",
-            labels={'x': var_label, 'y': 'Count'},
-            color=value_counts.values,
-            color_continuous_scale='Blues'
-        )
-    
-    fig.update_layout(height=400)
-    return fig
-
-
-def create_comparison_plot_with_labels(df: pd.DataFrame, var1: str, var1_label: str,
-                                     var2: str, var2_label: str, metadata: Dict[str, Any]) -> go.Figure:
-    """
-    Create comparison plot between two variables with enhanced labeling.
-    
-    Args:
-        df: DataFrame
-        var1: First variable name
-        var1_label: First variable label
-        var2: Second variable name
-        var2_label: Second variable label
-        metadata: Metadata dictionary
-        
-    Returns:
-        Plotly figure
-    """
-    # Get value labels for both variables
-    var1_value_labels = metadata.get('value_labels', {}).get(var1, {})
-    var2_value_labels = metadata.get('value_labels', {}).get(var2, {})
-    
-    # Create cross-tabulation
-    crosstab = pd.crosstab(df[var1], df[var2])
-    
-    # Apply labels if available
-    if var1_value_labels:
-        crosstab.index = [var1_value_labels.get(x, f"Unknown ({x})") for x in crosstab.index]
-    if var2_value_labels:
-        crosstab.columns = [var2_value_labels.get(x, f"Unknown ({x})") for x in crosstab.columns]
-    
-    # Create heatmap
-    fig = px.imshow(
-        crosstab.values,
-        x=crosstab.columns,
-        y=crosstab.index,
-        color_continuous_scale='Blues',
-        title=f"{var1_label} vs {var2_label}",
-        labels={'x': var2_label, 'y': var1_label, 'color': 'Count'}
-    )
-    
-    fig.update_layout(height=500)
     return fig

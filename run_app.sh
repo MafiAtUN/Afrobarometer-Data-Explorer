@@ -16,16 +16,9 @@ source afrobarometer_env/bin/activate
 
 # Check if data file exists
 if [ ! -f "data/raw_data/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav" ]; then
-    echo "❌ Data file not found!"
-    echo "📥 The Afrobarometer data file is required but not included in the repository."
-    echo "🔗 Official download URL: https://www.afrobarometer.org/wp-content/uploads/2025/06/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav"
-    echo ""
-    echo "💡 Options:"
-    echo "1. Run 'python download_data.py' to download automatically"
-    echo "2. Download manually and place in data/raw_data/"
-    echo "3. The Streamlit app will also provide download options"
-    echo ""
-    echo "🚀 Starting app anyway - it will guide you through the download process..."
+    echo "❌ Error: Data file not found!"
+    echo "Please ensure the .sav file is in the data/raw_data/ directory"
+    exit 1
 fi
 
 # Check if requirements are installed

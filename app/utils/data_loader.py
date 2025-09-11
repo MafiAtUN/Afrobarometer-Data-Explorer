@@ -1,10 +1,10 @@
 """
 Data loading utilities for Afrobarometer dataset.
-Handles loading SPSS files and processing metadata.
+Handles loading Parquet files and processing metadata.
 """
 
 import pandas as pd
-import pyreadstat
+import json
 from pathlib import Path
 from typing import Tuple, Dict, Any, Optional
 import streamlit as st
@@ -12,12 +12,12 @@ from app.utils.codebook_handler import enhance_metadata_with_codebook
 
 
 @st.cache_data
-def load_afrobarometer_data(data_path: str = "data/raw_data/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav") -> Tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
+def load_afrobarometer_data(data_path: str = "data/raw_data/afrobarometer_round9_data.parquet") -> Tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
     """
-    Load Afrobarometer data from SPSS file with caching.
+    Load Afrobarometer data from Parquet file with caching.
     
     Args:
-        data_path: Path to the .sav file
+        data_path: Path to the .parquet file
         
     Returns:
         Tuple of (dataframe, metadata_dict) or (None, None) if error
@@ -25,48 +25,48 @@ def load_afrobarometer_data(data_path: str = "data/raw_data/R9.Merge_39ctry.20No
     try:
         if not Path(data_path).exists():
             st.error(f"Data file not found: {data_path}")
+            st.info("💡 **To download and convert the data file:**")
+            st.code("python download_data.py\npython convert_to_parquet.py", language="bash")
+            st.info("📥 **Or download manually from:**")
+            st.markdown("[Afrobarometer Official Data](https://www.afrobarometer.org/data/merged-data/)")
             return None, None
         
-        # Load data with metadata
-        df, meta = pyreadstat.read_sav(data_path)
+        # Load Parquet data
+        df = pd.read_parquet(data_path)
         
-        # Process metadata for easier access
-        # Handle different metadata formats from pyreadstat
-        var_labels = {}
-        value_labels = {}
+        # Load metadata from JSON file
+        metadata_path = data_path.replace('.parquet', '_metadata.json')
+        if Path(metadata_path).exists():
+            with open(metadata_path, 'r', encoding='utf-8') as f:
+                metadata_dict = json.load(f)
+        else:
+            # Fallback: create basic metadata
+            metadata_dict = {
+                'var_labels': {},
+                'value_labels': {},
+                'file_encoding': 'unknown',
+                'file_format_version': 'parquet',
+                'creation_time': 'unknown',
+                'modification_time': 'unknown',
+                'variable_count': len(df.columns),
+                'case_count': len(df)
+            }
         
-        # Get variable labels
-        if hasattr(meta, 'column_labels') and meta.column_labels:
-            if isinstance(meta.column_labels, dict):
-                var_labels = meta.column_labels
-            elif isinstance(meta.column_labels, list):
-                # If it's a list, create a mapping from column names to labels
-                column_names = df.columns.tolist()
-                var_labels = {col: label for col, label in zip(column_names, meta.column_labels) if label}
-        
-        # Get value labels
-        if hasattr(meta, 'value_labels') and meta.value_labels:
-            if isinstance(meta.value_labels, dict):
-                value_labels = meta.value_labels
-            elif isinstance(meta.value_labels, list):
-                # If it's a list, create a mapping from column names to value labels
-                column_names = df.columns.tolist()
-                value_labels = {col: labels for col, labels in zip(column_names, meta.value_labels) if labels}
-        
+        # Create metadata dictionary in expected format
         metadata = {
-            'var_labels': var_labels,
-            'value_labels': value_labels,
-            'original_meta': meta
+            'var_labels': metadata_dict.get('var_labels', {}),
+            'value_labels': metadata_dict.get('value_labels', {}),
+            'original_meta': metadata_dict
         }
         
         # Enhance with codebook information
         enhanced_metadata = enhance_metadata_with_codebook(metadata)
         
-        # Create labeled version of the data with labeled column names
+        # Apply labeled column names
         df_labeled = get_dataframe_with_labeled_columns(df, enhanced_metadata)
         
         return df_labeled, enhanced_metadata
-    
+        
     except Exception as e:
         st.error(f"Error loading data: {str(e)}")
         return None, None
