@@ -78,20 +78,15 @@ def parse_official_codebook_data(df_codebook: pd.DataFrame) -> Dict[str, Any]:
     print(f"Processing {len(df_codebook)} codebook entries...")
     
     for index, row in df_codebook.iterrows():
-        # Get basic variable information
-        var_name = str(row.iloc[0]).strip() if pd.notna(row.iloc[0]) else f"VAR_{index}"
-        var_label = str(row.iloc[1]).strip() if pd.notna(row.iloc[1]) else var_name
+        # Get basic variable information from the structured columns
+        var_name = str(row['variable']).strip() if pd.notna(row['variable']) else f"VAR_{index}"
+        var_label = str(row['variable_label']).strip() if pd.notna(row['variable_label']) else var_name
+        question_text = str(row['question']).strip() if pd.notna(row['question']) else ""
         
         # Store variable label
         var_labels[var_name] = var_label
         
-        # Try to get question text (usually in column 2 or 3)
-        question_text = ""
-        for col_idx in range(2, min(5, len(row))):
-            if pd.notna(row.iloc[col_idx]) and str(row.iloc[col_idx]).strip():
-                question_text = str(row.iloc[col_idx]).strip()
-                break
-        
+        # Store question text
         if question_text:
             question_texts[var_name] = question_text
         
@@ -109,32 +104,42 @@ def parse_official_codebook_data(df_codebook: pd.DataFrame) -> Dict[str, Any]:
         if not categorized:
             categories['other'].append(var_name)
         
-        # Try to parse value labels from remaining columns
+        # Parse value labels from the JSON column
         current_value_labels = {}
         
-        # Look for value labels in columns 3 onwards
-        for col_idx in range(3, len(row)):
-            cell_value = row.iloc[col_idx]
-            if pd.notna(cell_value):
-                cell_str = str(cell_value).strip()
+        # Try to parse the value_labels_json column
+        if pd.notna(row['value_labels_json']) and str(row['value_labels_json']).strip() != '{}':
+            try:
+                # Parse the JSON string
+                value_labels_json = json.loads(str(row['value_labels_json']))
                 
-                # Try to parse "code=label" or "code: label" patterns
-                if '=' in cell_str:
-                    parts = cell_str.split('=', 1)
+                # Convert string keys to integers where possible
+                for key, value in value_labels_json.items():
                     try:
-                        code = int(parts[0].strip())
-                        label = parts[1].strip()
-                        current_value_labels[code] = label
+                        # Try to convert key to integer
+                        int_key = int(key)
+                        current_value_labels[int_key] = str(value).strip()
                     except ValueError:
-                        pass
-                elif ':' in cell_str and not cell_str.startswith('String'):
-                    parts = cell_str.split(':', 1)
-                    try:
-                        code = int(parts[0].strip())
-                        label = parts[1].strip()
-                        current_value_labels[code] = label
-                    except ValueError:
-                        pass
+                        # Keep as string if not convertible
+                        current_value_labels[key] = str(value).strip()
+                        
+            except json.JSONDecodeError as e:
+                print(f"JSON decode error for {var_name}: {e}")
+                # Fallback to raw parsing
+                if pd.notna(row['value_labels_raw']):
+                    raw_labels = str(row['value_labels_raw']).strip()
+                    if raw_labels and raw_labels != 'String variable':
+                        # Parse "code=label" format
+                        for item in raw_labels.split(','):
+                            item = item.strip()
+                            if '=' in item:
+                                parts = item.split('=', 1)
+                                try:
+                                    code = int(parts[0].strip())
+                                    label = parts[1].strip()
+                                    current_value_labels[code] = label
+                                except ValueError:
+                                    pass
         
         if current_value_labels:
             value_labels[var_name] = current_value_labels
