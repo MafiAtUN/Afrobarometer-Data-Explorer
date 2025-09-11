@@ -208,28 +208,27 @@ flake8 app/
 ## 📄 Data Source
 
 - **Dataset**: Afrobarometer Round 9 (39 countries)
-- **Original File**: R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav
-- **Optimized File**: afrobarometer_round9_data.parquet (83.9% size reduction)
+- **Data File**: R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav
+- **Loading**: Direct from SPSS format for maximum reliability
 - **Codebook**: AB_R9.MergeCodebook_25Jun24.final_.pdf
 - **Official Data Source**: [Afrobarometer Merged Data](https://www.afrobarometer.org/data/merged-data/)
 - **Source**: [Afrobarometer](https://www.afrobarometer.org/)
 
-### 📥 **Data Download & Conversion**
+### 📥 **Data Download**
 
-The original `.sav` file is **not included** in this repository due to its large size (67MB). Instead, we use an optimized Parquet format (10.8MB) that preserves all data and metadata.
+The original `.sav` file is **not included** in this repository due to its large size (67MB). The application loads data directly from the SPSS file for maximum reliability.
 
 **Setup Process:**
-1. **Download Original Data**: Run `python download_data.py`
-2. **Convert to Parquet**: Run `python convert_to_parquet.py`
-3. **Manual Download**: Visit [Afrobarometer Merged Data](https://www.afrobarometer.org/data/merged-data/) and save to `data/raw_data/`
+1. **Download Data**: Run `python download_data.py`
+2. **Manual Download**: Visit [Afrobarometer Merged Data](https://www.afrobarometer.org/data/merged-data/) and save to `data/raw_data/`
 
-**File Size Comparison:**
+**File Information:**
 - Original .sav: 67.3 MB
-- Optimized .parquet: 10.6 MB  
-- Metadata JSON: 0.3 MB
-- **Total reduction: 83.9%**
+- **Reliable direct loading** from SPSS format
+- **All metadata preserved** from original file
+- **Streamlit optimized** data cleaning for display
 
-The application will guide you through the download and conversion process if the data files are missing.
+The application will guide you through the download process if the data file is missing.
 
 ## 🤝 Contributing
 
