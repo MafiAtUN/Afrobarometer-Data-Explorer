@@ -347,7 +347,7 @@ def get_variable_description(var_name: str, metadata: Dict[str, Any]) -> str:
 
 def display_codebook_info(metadata: Dict[str, Any], selected_vars: list = None):
     """
-    Display codebook information in Streamlit.
+    Display enhanced codebook information in Streamlit with search functionality.
     
     Args:
         metadata: Enhanced metadata
@@ -355,9 +355,216 @@ def display_codebook_info(metadata: Dict[str, Any], selected_vars: list = None):
     """
     st.subheader("📚 Variable Codebook")
     
-    if selected_vars is None:
-        selected_vars = list(metadata['var_labels'].keys())
+    # Get all available variables
+    all_vars = list(metadata.get('var_labels', {}).keys())
     
-    for var_name in selected_vars[:20]:  # Limit to first 20 for performance
-        with st.expander(f"{metadata['var_labels'].get(var_name, var_name)} ({var_name})"):
-            st.markdown(get_variable_description(var_name, metadata))
+    if not all_vars:
+        st.warning("No variable information available in the codebook.")
+        return
+    
+    # Create search interface
+    col1, col2 = st.columns([2, 1])
+    
+    with col1:
+        # Search box for variables
+        search_term = st.text_input(
+            "🔍 Search Variables:",
+            placeholder="Type variable name or description (e.g., 'Q3', 'education', 'trust')...",
+            key="codebook_search"
+        )
+    
+    with col2:
+        # Filter options
+        filter_type = st.selectbox(
+            "Filter by Type:",
+            ["All Variables", "Q3-Q116 (Survey Questions)", "Demographic Variables", "Country Variables"],
+            key="codebook_filter"
+        )
+    
+    # Filter variables based on search and type
+    filtered_vars = filter_variables(all_vars, metadata, search_term, filter_type)
+    
+    if not filtered_vars:
+        st.info("No variables found matching your search criteria.")
+        return
+    
+    # Show count of filtered variables
+    st.info(f"Found {len(filtered_vars)} variable(s) matching your criteria.")
+    
+    # Variable selection
+    if len(filtered_vars) <= 50:  # Show all if 50 or fewer
+        selected_var = st.selectbox(
+            "Select Variable to View Details:",
+            options=filtered_vars,
+            format_func=lambda x: f"{metadata['var_labels'].get(x, x)} ({x})",
+            key="codebook_variable_selector"
+        )
+        
+        if selected_var:
+            display_variable_details(selected_var, metadata)
+    else:
+        # For many variables, show in expandable sections
+        st.write("**Select a variable to view its details:**")
+        
+        # Group variables for better organization
+        var_groups = group_variables(filtered_vars, metadata)
+        
+        for group_name, group_vars in var_groups.items():
+            with st.expander(f"{group_name} ({len(group_vars)} variables)"):
+                for var_name in group_vars:
+                    if st.button(
+                        f"{metadata['var_labels'].get(var_name, var_name)} ({var_name})",
+                        key=f"codebook_btn_{var_name}",
+                        help="Click to view variable details"
+                    ):
+                        st.session_state['selected_codebook_var'] = var_name
+                
+                # Show details for selected variable
+                if 'selected_codebook_var' in st.session_state and st.session_state['selected_codebook_var'] in group_vars:
+                    st.markdown("---")
+                    display_variable_details(st.session_state['selected_codebook_var'], metadata)
+
+
+def filter_variables(all_vars: list, metadata: Dict[str, Any], search_term: str, filter_type: str) -> list:
+    """
+    Filter variables based on search term and type.
+    
+    Args:
+        all_vars: List of all variable names
+        metadata: Metadata dictionary
+        search_term: Search term from user input
+        filter_type: Type filter selection
+        
+    Returns:
+        Filtered list of variables
+    """
+    filtered = all_vars.copy()
+    
+    # Apply type filter
+    if filter_type == "Q3-Q116 (Survey Questions)":
+        filtered = [var for var in filtered if 'Q' in var and '(' in var]
+        # Extract Q number and check if it's between 3-116
+        q_filtered = []
+        for var in filtered:
+            q_part = var.split('(')[-1].replace(')', '').strip()
+            if q_part.startswith('Q'):
+                try:
+                    q_num = int(q_part[1:])
+                    if 3 <= q_num <= 116:
+                        q_filtered.append(var)
+                except ValueError:
+                    pass
+        filtered = q_filtered
+    elif filter_type == "Demographic Variables":
+        demo_vars = ['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'GENDER', 'AGE', 'EDUC', 'URBRUR', 'REGION', 'ETHNIC', 'RELIG']
+        filtered = [var for var in filtered if any(demo in var for demo in demo_vars)]
+    elif filter_type == "Country Variables":
+        filtered = [var for var in filtered if any(country in var.upper() for country in ['COUNTRY', 'CTRY', 'NATION'])]
+    
+    # Apply search filter
+    if search_term:
+        search_lower = search_term.lower()
+        search_filtered = []
+        for var in filtered:
+            var_label = metadata['var_labels'].get(var, var).lower()
+            if (search_lower in var.lower() or 
+                search_lower in var_label or
+                any(search_lower in str(value).lower() for value in metadata.get('value_labels', {}).get(var, {}).values())):
+                search_filtered.append(var)
+        filtered = search_filtered
+    
+    return sorted(filtered)
+
+
+def group_variables(vars_list: list, metadata: Dict[str, Any]) -> Dict[str, list]:
+    """
+    Group variables by category for better organization.
+    
+    Args:
+        vars_list: List of variable names
+        metadata: Metadata dictionary
+        
+    Returns:
+        Dictionary with grouped variables
+    """
+    groups = {
+        "Demographic Variables": [],
+        "Political & Governance": [],
+        "Economic Issues": [],
+        "Social Issues": [],
+        "Media & Information": [],
+        "Other Variables": []
+    }
+    
+    for var in vars_list:
+        var_label = metadata['var_labels'].get(var, var).lower()
+        
+        if any(keyword in var_label for keyword in ['age', 'gender', 'education', 'occupation', 'living', 'ethnic', 'religion', 'urban', 'rural']):
+            groups["Demographic Variables"].append(var)
+        elif any(keyword in var_label for keyword in ['trust', 'democracy', 'government', 'parliament', 'president', 'election', 'vote', 'political']):
+            groups["Political & Governance"].append(var)
+        elif any(keyword in var_label for keyword in ['economic', 'job', 'price', 'income', 'poverty', 'wealth']):
+            groups["Economic Issues"].append(var)
+        elif any(keyword in var_label for keyword in ['crime', 'health', 'water', 'electricity', 'road', 'sanitation', 'corruption']):
+            groups["Social Issues"].append(var)
+        elif any(keyword in var_label for keyword in ['media', 'news', 'radio', 'tv', 'newspaper', 'internet', 'social']):
+            groups["Media & Information"].append(var)
+        else:
+            groups["Other Variables"].append(var)
+    
+    # Remove empty groups
+    return {k: v for k, v in groups.items() if v}
+
+
+def display_variable_details(var_name: str, metadata: Dict[str, Any]):
+    """
+    Display detailed information for a specific variable.
+    
+    Args:
+        var_name: Variable name
+        metadata: Metadata dictionary
+    """
+    st.markdown(f"### {metadata['var_labels'].get(var_name, var_name)} ({var_name})")
+    
+    # Variable description
+    var_label = metadata['var_labels'].get(var_name, var_name)
+    st.write(f"**Variable Label:** {var_label}")
+    
+    # Value labels
+    value_labels = metadata.get('value_labels', {}).get(var_name, {})
+    
+    if value_labels:
+        st.write("**Value Labels:**")
+        
+        # Create a nice table for value labels
+        import pandas as pd
+        value_df = pd.DataFrame([
+            {"Code": code, "Label": label} 
+            for code, label in sorted(value_labels.items())
+        ])
+        
+        st.dataframe(value_df, use_container_width=True, hide_index=True)
+        
+        # Show summary statistics
+        st.write("**Summary:**")
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.metric("Total Codes", len(value_labels))
+        with col2:
+            st.metric("Min Code", min(value_labels.keys()) if value_labels else "N/A")
+        with col3:
+            st.metric("Max Code", max(value_labels.keys()) if value_labels else "N/A")
+    else:
+        st.info("No value labels available for this variable.")
+    
+    # Additional metadata if available
+    if 'question_texts' in metadata and var_name in metadata['question_texts']:
+        st.write("**Question Text:**")
+        st.write(metadata['question_texts'][var_name])
+    
+    if 'variable_types' in metadata and var_name in metadata['variable_types']:
+        st.write(f"**Variable Type:** {metadata['variable_types'][var_name]}")
+    
+    if 'categories' in metadata and var_name in metadata['categories']:
+        st.write("**Category:**")
+        st.write(metadata['categories'][var_name])

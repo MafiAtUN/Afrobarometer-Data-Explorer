@@ -116,43 +116,48 @@ def render_data_explorer_page(df: pd.DataFrame, metadata: dict):
     # Variable comparison
     st.subheader("Variable Comparison")
     
-    from app.utils.data_loader import get_variable_types, get_variable_info
+    from app.utils.data_loader import get_variable_types
     
     var_types = get_variable_types(df)
+    
+    # Filter variables to show only Q3 to Q116 (same as sidebar)
+    filtered_vars = []
+    for var in var_types['all']:
+        # Extract the Q number from the variable name (e.g., "Q3. Overall direction of the country (Q3)" -> "Q3")
+        if 'Q' in var and '(' in var:
+            # Look for pattern like "Q3)" or "Q116)"
+            q_part = var.split('(')[-1].replace(')', '').strip()
+            if q_part.startswith('Q'):
+                try:
+                    q_num = int(q_part[1:])  # Extract number after Q
+                    if 3 <= q_num <= 116:
+                        filtered_vars.append(var)
+                except ValueError:
+                    pass
+    
+    if not filtered_vars:
+        st.warning("No Q3-Q116 variables found in the dataset.")
+        return
     
     col1, col2 = st.columns(2)
     
     with col1:
-        # Variable 1 selection - filter to Q3-Q116 like sidebar
-        var1_options = {}
-        for var in var_types['all']:
-            # Apply same Q3-Q116 filter as sidebar
-            if 'Q' in var and '(' in var:
-                q_part = var.split('(')[-1].replace(')', '').strip()
-                if q_part.startswith('Q'):
-                    try:
-                        q_num = int(q_part[1:])
-                        if 3 <= q_num <= 116:
-                            var_label, _ = get_variable_info(var, metadata)
-                            var1_options[f"{var_label} ({var})"] = var
-                    except ValueError:
-                        pass
-        
-        if var1_options:
-            selected_var1_label = st.selectbox("Variable 1:", list(var1_options.keys()), key="explorer_var1")
-            selected_var1 = var1_options[selected_var1_label]
-        else:
-            selected_var1 = None
+        # Variable 1 selection - use same approach as sidebar
+        selected_var1 = st.selectbox(
+            "Variable 1:",
+            options=filtered_vars,
+            key="data_explorer_var1"
+        )
     
     with col2:
         if selected_var1:
-            # Variable 2 selection (exclude var1)
-            var2_options = {k: v for k, v in var1_options.items() if v != selected_var1}
-            if var2_options:
-                selected_var2_label = st.selectbox("Variable 2:", list(var2_options.keys()), key="explorer_var2")
-                selected_var2 = var2_options[selected_var2_label]
-            else:
-                selected_var2 = None
+            # Variable 2 selection (exclude var1) - use same approach as sidebar
+            var2_options = [var for var in filtered_vars if var != selected_var1]
+            selected_var2 = st.selectbox(
+                "Variable 2:",
+                options=var2_options,
+                key="data_explorer_var2"
+            )
         else:
             selected_var2 = None
     
@@ -227,18 +232,194 @@ def render_summary_stats_page(df: pd.DataFrame, metadata: dict):
 
 
 def render_export_page(df: pd.DataFrame, metadata: dict, country_label: str):
-    """Render the export data page."""
+    """Render the enhanced export data page with country and variable selection."""
     st.header("Export Data")
     
-    st.subheader("Download Filtered Dataset")
+    # Load the full dataset for selection (not just filtered)
+    from app.utils.preprocessed_data_loader import load_preprocessed_data
+    df_full, _ = load_preprocessed_data()
     
-    # Export options
-    export_format = st.radio("Export Format:", ["CSV", "Excel", "JSON"])
+    if df_full is None:
+        st.error("Could not load full dataset for export selection.")
+        return
     
-    if st.button("Generate Download Link"):
-        if export_format == "CSV":
+    st.subheader("📊 Custom Data Export")
+    st.write("Select specific countries and variables to create a custom dataset for download.")
+    
+    # Create two columns for selection
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        st.markdown("### 🌍 Country Selection")
+        
+        # Get all available countries
+        from app.utils.preprocessed_data_loader import get_country_list
+        all_countries = get_country_list(df_full)
+        
+        if all_countries:
+            selected_countries = st.multiselect(
+                "Select Countries:",
+                options=all_countries,
+                default=all_countries[:5] if len(all_countries) > 5 else all_countries,
+                key="export_countries",
+                help="Select one or more countries to include in the export"
+            )
+        else:
+            st.warning("No countries found in the dataset.")
+            selected_countries = []
+    
+    with col2:
+        st.markdown("### 📈 Variable Selection")
+        
+        # Get all available variables
+        from app.utils.data_loader import get_variable_types
+        var_types = get_variable_types(df_full)
+        all_variables = var_types['all']
+        
+        # Filter to Q3-Q116 variables (survey questions)
+        survey_vars = []
+        for var in all_variables:
+            if 'Q' in var and '(' in var:
+                q_part = var.split('(')[-1].replace(')', '').strip()
+                if q_part.startswith('Q'):
+                    try:
+                        q_num = int(q_part[1:])
+                        if 3 <= q_num <= 116:
+                            survey_vars.append(var)
+                    except ValueError:
+                        pass
+        
+        # Add demographic and other important variables
+        demo_vars = [var for var in all_variables if any(demo in var for demo in ['Country', 'GENDER', 'AGE', 'EDUC', 'URBRUR', 'REGION'])]
+        
+        # Combine and sort variables
+        available_vars = sorted(survey_vars + demo_vars)
+        
+        if available_vars:
+            selected_variables = st.multiselect(
+                "Select Variables:",
+                options=available_vars,
+                default=available_vars[:10] if len(available_vars) > 10 else available_vars,
+                key="export_variables",
+                help="Select variables to include in the export. Start typing to search."
+            )
+        else:
+            st.warning("No variables found in the dataset.")
+            selected_variables = []
+    
+    # Show selection summary
+    if selected_countries and selected_variables:
+        st.markdown("---")
+        st.subheader("📋 Export Summary")
+        
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.metric("Selected Countries", len(selected_countries))
+        with col2:
+            st.metric("Selected Variables", len(selected_variables))
+        
+        # Calculate expected observations
+        if selected_countries:
+            country_data = df_full[df_full['Country (COUNTRY)'].isin(selected_countries)]
+            expected_obs = len(country_data)
+            with col3:
+                st.metric("Expected Observations", f"{expected_obs:,}")
+        
+        # Show selected countries
+        with st.expander("Selected Countries"):
+            for country in selected_countries:
+                st.write(f"• {country}")
+        
+        # Show selected variables
+        with st.expander("Selected Variables"):
+            for var in selected_variables:
+                var_label = metadata.get('var_labels', {}).get(var, var)
+                st.write(f"• {var_label} ({var})")
+        
+        # Export options
+        st.markdown("---")
+        st.subheader("💾 Download Options")
+        
+        export_format = st.radio("Export Format:", ["CSV", "Excel", "JSON"], horizontal=True)
+        
+        # Create custom dataset
+        if st.button("🚀 Generate Custom Dataset", type="primary"):
+            with st.spinner("Creating custom dataset..."):
+                # Filter data by selected countries
+                if selected_countries:
+                    export_df = df_full[df_full['Country (COUNTRY)'].isin(selected_countries)].copy()
+                else:
+                    export_df = df_full.copy()
+                
+                # Select only chosen variables
+                if selected_variables:
+                    export_df = export_df[selected_variables]
+                
+                # Create country label for filename
+                if len(selected_countries) == 1:
+                    country_label = selected_countries[0]
+                elif len(selected_countries) <= 3:
+                    country_label = f"{len(selected_countries)}_countries"
+                else:
+                    country_label = f"{len(selected_countries)}_countries"
+                
+                # Generate filename
+                filename = get_export_filename("afrobarometer_custom", export_format.lower(), country_label)
+                
+                # Export based on format
+                if export_format == "CSV":
+                    csv_data = export_to_csv(export_df)
+                    st.download_button(
+                        label="📥 Download CSV",
+                        data=csv_data,
+                        file_name=filename,
+                        mime="text/csv",
+                        type="primary"
+                    )
+                
+                elif export_format == "Excel":
+                    excel_data = export_to_excel(export_df, metadata)
+                    st.download_button(
+                        label="📥 Download Excel",
+                        data=excel_data,
+                        file_name=filename,
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        type="primary"
+                    )
+                
+                elif export_format == "JSON":
+                    json_data = export_to_json(export_df)
+                    st.download_button(
+                        label="📥 Download JSON",
+                        data=json_data,
+                        file_name=filename,
+                        mime="application/json",
+                        type="primary"
+                    )
+                
+                # Show dataset info
+                st.success(f"✅ Custom dataset created with {len(export_df):,} observations and {len(export_df.columns)} variables!")
+                
+                # Show preview
+                with st.expander("📊 Dataset Preview"):
+                    st.dataframe(export_df.head(10), use_container_width=True)
+    
+    elif not selected_countries:
+        st.warning("⚠️ Please select at least one country to export.")
+    elif not selected_variables:
+        st.warning("⚠️ Please select at least one variable to export.")
+    
+    # Legacy export section (for current filtered data)
+    st.markdown("---")
+    st.subheader("📥 Quick Export (Current Filtered Data)")
+    st.write("Export the data currently filtered by the sidebar selections.")
+    
+    export_format_quick = st.radio("Export Format:", ["CSV", "Excel", "JSON"], key="quick_export", horizontal=True)
+    
+    if st.button("Generate Quick Download Link", key="quick_export_btn"):
+        if export_format_quick == "CSV":
             csv_data = export_to_csv(df)
-            filename = get_export_filename("afrobarometer", "csv", country_label)
+            filename = get_export_filename("afrobarometer_filtered", "csv", country_label)
             st.download_button(
                 label="Download CSV",
                 data=csv_data,
@@ -246,9 +427,9 @@ def render_export_page(df: pd.DataFrame, metadata: dict, country_label: str):
                 mime="text/csv"
             )
         
-        elif export_format == "Excel":
+        elif export_format_quick == "Excel":
             excel_data = export_to_excel(df, metadata)
-            filename = get_export_filename("afrobarometer", "xlsx", country_label)
+            filename = get_export_filename("afrobarometer_filtered", "xlsx", country_label)
             st.download_button(
                 label="Download Excel",
                 data=excel_data,
@@ -256,9 +437,9 @@ def render_export_page(df: pd.DataFrame, metadata: dict, country_label: str):
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             )
         
-        elif export_format == "JSON":
+        elif export_format_quick == "JSON":
             json_data = export_to_json(df)
-            filename = get_export_filename("afrobarometer", "json", country_label)
+            filename = get_export_filename("afrobarometer_filtered", "json", country_label)
             st.download_button(
                 label="Download JSON",
                 data=json_data,
@@ -267,8 +448,9 @@ def render_export_page(df: pd.DataFrame, metadata: dict, country_label: str):
             )
     
     # Export summary report
-    st.subheader("Export Summary Report")
-    if st.button("Generate Summary Report"):
+    st.markdown("---")
+    st.subheader("📄 Export Summary Report")
+    if st.button("Generate Summary Report", key="summary_report_btn"):
         report = generate_summary_report(df, metadata, country_label)
         filename = get_export_filename("afrobarometer_summary", "md", country_label)
         st.download_button(

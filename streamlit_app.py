@@ -308,31 +308,33 @@ def main():
         # Variable comparison
         st.subheader("Variable Comparison")
         
-        col1, col2 = st.columns(2)
+        # Use same approach as sidebar - limit to first 30 for performance
+        filtered_vars = available_vars[:30]
         
-        with col1:
-            var1_options = {}
-            for var in available_vars[:30]:
-                var_label, _ = get_variable_info(var, metadata)
-                var1_options[f"{var_label} ({var})"] = var
+        if not filtered_vars:
+            st.warning("No variables available for comparison.")
+        else:
+            col1, col2 = st.columns(2)
             
-            if var1_options:
-                selected_var1_label = st.selectbox("Variable 1:", list(var1_options.keys()), key="var1")
-                selected_var1 = var1_options[selected_var1_label]
-            else:
-                selected_var1 = None
-        
-        with col2:
-            if selected_var1:
-                # Remove selected_var1 from options for var2
-                var2_options = {k: v for k, v in var1_options.items() if v != selected_var1}
-                if var2_options:
-                    selected_var2_label = st.selectbox("Variable 2:", list(var2_options.keys()), key="var2")
-                    selected_var2 = var2_options[selected_var2_label]
+            with col1:
+                # Variable 1 selection - use same approach as sidebar
+                selected_var1 = st.selectbox(
+                    "Variable 1:",
+                    options=filtered_vars,
+                    key="streamlit_explorer_var1"
+                )
+            
+            with col2:
+                if selected_var1:
+                    # Variable 2 selection (exclude var1) - use same approach as sidebar
+                    var2_options = [var for var in filtered_vars if var != selected_var1]
+                    selected_var2 = st.selectbox(
+                        "Variable 2:",
+                        options=var2_options,
+                        key="streamlit_explorer_var2"
+                    )
                 else:
                     selected_var2 = None
-            else:
-                selected_var2 = None
         
         # Create comparison plot
         if selected_var1 and selected_var2:
