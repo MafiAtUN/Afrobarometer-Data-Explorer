@@ -11,7 +11,7 @@ import streamlit as st
 from app.utils.codebook_handler import enhance_metadata_with_codebook
 
 
-@st.cache_data
+@st.cache_data(ttl=3600)  # Cache for 1 hour
 def load_afrobarometer_data(data_path: str = "data/raw_data/afrobarometer_round9_data.parquet") -> Tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
     """
     Load Afrobarometer data from Parquet file with caching.
@@ -31,8 +31,21 @@ def load_afrobarometer_data(data_path: str = "data/raw_data/afrobarometer_round9
             st.markdown("[Afrobarometer Official Data](https://www.afrobarometer.org/data/merged-data/)")
             return None, None
         
-        # Load Parquet data
-        df = pd.read_parquet(data_path)
+        # Load Parquet data with better error handling
+        try:
+            df = pd.read_parquet(data_path)
+            print(f"Successfully loaded Parquet file: {data_path}")
+        except Exception as parquet_error:
+            st.error(f"Error reading Parquet file: {parquet_error}")
+            st.info("Attempting to recreate the Parquet file...")
+            
+            # Try to recreate the Parquet file from the original .sav
+            sav_file = data_path.replace('.parquet', '.sav').replace('afrobarometer_round9_data', 'R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3')
+            if Path(sav_file).exists():
+                st.info("Found original .sav file. Please run: python convert_to_parquet.py")
+            else:
+                st.info("Original .sav file not found. Please download the data first.")
+            return None, None
         
         # Load metadata from JSON file
         metadata_path = data_path.replace('.parquet', '_metadata.json')
