@@ -23,25 +23,28 @@ def clean_dataframe_for_streamlit(df: pd.DataFrame) -> pd.DataFrame:
     """
     df_clean = df.copy()
     
-    # Convert object columns to string to avoid Arrow serialization issues
+    # Convert all columns to string to avoid Arrow serialization issues
     for col in df_clean.columns:
-        if df_clean[col].dtype == 'object':
-            # Convert to string, handling NaN values properly
-            df_clean[col] = df_clean[col].astype(str)
-            # Replace 'nan' strings with None for better display
-            df_clean[col] = df_clean[col].replace('nan', None)
-            df_clean[col] = df_clean[col].replace('None', None)
+        # Convert to string, handling NaN values properly
+        df_clean[col] = df_clean[col].astype(str)
+        # Replace 'nan' strings with None for better display
+        df_clean[col] = df_clean[col].replace('nan', None)
+        df_clean[col] = df_clean[col].replace('None', None)
+        # Replace 'NaT' strings with None
+        df_clean[col] = df_clean[col].replace('NaT', None)
+        # Replace empty strings with None
+        df_clean[col] = df_clean[col].replace('', None)
     
     return df_clean
 
 
 @st.cache_data(ttl=3600)  # Cache for 1 hour
-def load_afrobarometer_data(data_path: str = "data/raw_data/afrobarometer_round9_data.parquet") -> Tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
+def load_afrobarometer_data(data_path: str = "data/raw_data/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav") -> Tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
     """
-    Load Afrobarometer data from Parquet file with caching.
+    Load Afrobarometer data from SPSS .sav file with caching.
     
     Args:
-        data_path: Path to the .parquet file
+        data_path: Path to the .sav file
         
     Returns:
         Tuple of (dataframe, metadata_dict) or (None, None) if error
@@ -49,101 +52,46 @@ def load_afrobarometer_data(data_path: str = "data/raw_data/afrobarometer_round9
     try:
         if not Path(data_path).exists():
             st.error(f"Data file not found: {data_path}")
-            st.info("💡 **To download and convert the data file:**")
-            st.code("python download_data.py\npython convert_to_parquet.py", language="bash")
+            st.info("💡 **To download the data file:**")
+            st.code("python download_data.py", language="bash")
             st.info("📥 **Or download manually from:**")
             st.markdown("[Afrobarometer Official Data](https://www.afrobarometer.org/data/merged-data/)")
             return None, None
         
-        # Load Parquet data with multiple fallback methods
-        df = None
-        parquet_error = None
+        # Load data directly from .sav file
+        import pyreadstat
+        df, meta = pyreadstat.read_sav(data_path)
+        print(f"Successfully loaded from .sav file: {data_path}")
         
-        # Try different methods to load the Parquet file
-        methods = [
-            ("pandas with pyarrow", lambda: pd.read_parquet(data_path, engine='pyarrow')),
-            ("pandas with auto", lambda: pd.read_parquet(data_path, engine='auto')),
-            ("pandas default", lambda: pd.read_parquet(data_path))
-        ]
+        # Process metadata from .sav file
+        var_labels = {}
+        value_labels = {}
         
-        for method_name, method_func in methods:
-            try:
-                df = method_func()
-                print(f"Successfully loaded Parquet file using {method_name}: {data_path}")
-                break
-            except Exception as e:
-                parquet_error = e
-                print(f"Failed to load with {method_name}: {e}")
-                continue
+        if hasattr(meta, 'column_labels') and meta.column_labels:
+            if isinstance(meta.column_labels, dict):
+                var_labels = meta.column_labels
+            elif isinstance(meta.column_labels, list):
+                column_names = df.columns.tolist()
+                var_labels = {col: label for col, label in zip(column_names, meta.column_labels) if label}
         
-        if df is None:
-            st.warning(f"Parquet loading failed with all methods. Last error: {parquet_error}")
-            st.info("Falling back to loading from original .sav file...")
-            
-            # Fallback: Try to load from the original .sav file
-            sav_file = data_path.replace('.parquet', '.sav').replace('afrobarometer_round9_data', 'R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3')
-            if Path(sav_file).exists():
-                try:
-                    import pyreadstat
-                    df, meta = pyreadstat.read_sav(sav_file)
-                    print(f"Successfully loaded from .sav file: {sav_file}")
-                    
-                    # Process metadata from .sav file
-                    var_labels = {}
-                    value_labels = {}
-                    
-                    if hasattr(meta, 'column_labels') and meta.column_labels:
-                        if isinstance(meta.column_labels, dict):
-                            var_labels = meta.column_labels
-                        elif isinstance(meta.column_labels, list):
-                            column_names = df.columns.tolist()
-                            var_labels = {col: label for col, label in zip(column_names, meta.column_labels) if label}
-                    
-                    if hasattr(meta, 'value_labels') and meta.value_labels:
-                        if isinstance(meta.value_labels, dict):
-                            value_labels = meta.value_labels
-                        elif isinstance(meta.value_labels, list):
-                            column_names = df.columns.tolist()
-                            value_labels = {col: labels for col, labels in zip(column_names, meta.value_labels) if labels}
-                    
-                    # Create metadata dictionary
-                    metadata_dict = {
-                        'var_labels': var_labels,
-                        'value_labels': value_labels,
-                        'file_encoding': getattr(meta, 'file_encoding', 'unknown'),
-                        'file_format_version': getattr(meta, 'file_format_version', 'unknown'),
-                        'creation_time': getattr(meta, 'creation_time', 'unknown'),
-                        'modification_time': getattr(meta, 'modification_time', 'unknown'),
-                        'variable_count': len(df.columns),
-                        'case_count': len(df)
-                    }
-                    
-                except Exception as sav_error:
-                    st.error(f"Error loading from .sav file: {sav_error}")
-                    st.info("Please run: python convert_to_parquet.py")
-                    return None, None
-            else:
-                st.error("Original .sav file not found. Please download the data first.")
-                return None, None
+        if hasattr(meta, 'value_labels') and meta.value_labels:
+            if isinstance(meta.value_labels, dict):
+                value_labels = meta.value_labels
+            elif isinstance(meta.value_labels, list):
+                column_names = df.columns.tolist()
+                value_labels = {col: labels for col, labels in zip(column_names, meta.value_labels) if labels}
         
-        # Load metadata from JSON file (only if we loaded from Parquet)
-        if 'metadata_dict' not in locals():
-            metadata_path = data_path.replace('.parquet', '_metadata.json')
-            if Path(metadata_path).exists():
-                with open(metadata_path, 'r', encoding='utf-8') as f:
-                    metadata_dict = json.load(f)
-            else:
-                # Fallback: create basic metadata
-                metadata_dict = {
-                    'var_labels': {},
-                    'value_labels': {},
-                    'file_encoding': 'unknown',
-                    'file_format_version': 'parquet',
-                    'creation_time': 'unknown',
-                    'modification_time': 'unknown',
-                    'variable_count': len(df.columns),
-                    'case_count': len(df)
-                }
+        # Create metadata dictionary
+        metadata_dict = {
+            'var_labels': var_labels,
+            'value_labels': value_labels,
+            'file_encoding': getattr(meta, 'file_encoding', 'unknown'),
+            'file_format_version': getattr(meta, 'file_format_version', 'unknown'),
+            'creation_time': getattr(meta, 'creation_time', 'unknown'),
+            'modification_time': getattr(meta, 'modification_time', 'unknown'),
+            'variable_count': len(df.columns),
+            'case_count': len(df)
+        }
         
         # Create metadata dictionary in expected format
         metadata = {
