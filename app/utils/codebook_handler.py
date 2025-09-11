@@ -309,9 +309,9 @@ def enhance_metadata_with_codebook(metadata: Dict[str, Any]) -> Dict[str, Any]:
     # Fallback to manual codebook
     codebook = create_afrobarometer_codebook()
     
-    # Merge with existing metadata (codebook takes precedence for missing labels)
-    enhanced_var_labels = {**codebook['var_labels'], **metadata.get('var_labels', {})}
-    enhanced_value_labels = {**codebook['value_labels'], **metadata.get('value_labels', {})}
+    # Merge with existing metadata
+    enhanced_var_labels = {**metadata.get('var_labels', {}), **codebook['var_labels']}
+    enhanced_value_labels = {**metadata.get('value_labels', {}), **codebook['value_labels']}
     
     return {
         'var_labels': enhanced_var_labels,
@@ -319,112 +319,6 @@ def enhance_metadata_with_codebook(metadata: Dict[str, Any]) -> Dict[str, Any]:
         'original_meta': metadata.get('original_meta', {}),
         'codebook_source': 'Manual Afrobarometer Codebook'
     }
-
-
-def get_comprehensive_variable_info(var_name: str, metadata: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Get comprehensive information about a variable including all available labels.
-    
-    Args:
-        var_name: Variable name
-        metadata: Enhanced metadata dictionary
-        
-    Returns:
-        Dictionary with comprehensive variable information
-    """
-    var_label = metadata['var_labels'].get(var_name, var_name)
-    value_labels = metadata['value_labels'].get(var_name, {})
-    
-    return {
-        'name': var_name,
-        'label': var_label,
-        'value_labels': value_labels,
-        'has_value_labels': bool(value_labels),
-        'label_count': len(value_labels) if value_labels else 0
-    }
-
-
-def create_variable_categories(metadata: Dict[str, Any]) -> Dict[str, list]:
-    """
-    Categorize variables by type based on their labels and names.
-    
-    Args:
-        metadata: Enhanced metadata dictionary
-        
-    Returns:
-        Dictionary with variable categories
-    """
-    var_labels = metadata.get('var_labels', {})
-    value_labels = metadata.get('value_labels', {})
-    
-    categories = {
-        'demographic': [],
-        'political_trust': [],
-        'democracy_governance': [],
-        'economic': [],
-        'corruption': [],
-        'social_services': [],
-        'identity': [],
-        'media': [],
-        'participation': [],
-        'other': []
-    }
-    
-    # Define category keywords
-    category_keywords = {
-        'demographic': ['age', 'gender', 'education', 'religion', 'ethnic', 'urban', 'rural', 'country'],
-        'political_trust': ['trust', 'president', 'parliament', 'courts', 'police', 'army', 'electoral'],
-        'democracy_governance': ['democracy', 'freedom', 'vote', 'political', 'government'],
-        'economic': ['economic', 'living', 'conditions', 'jobs', 'prices', 'economy'],
-        'corruption': ['corruption', 'bribe'],
-        'social_services': ['health', 'education', 'water', 'electricity', 'roads', 'sanitation'],
-        'identity': ['identity', 'national', 'ethnic', 'religious', 'regional'],
-        'media': ['news', 'radio', 'tv', 'newspaper', 'internet', 'social media'],
-        'participation': ['vote', 'meeting', 'contact', 'organization', 'raise issue']
-    }
-    
-    for var_name, var_label in var_labels.items():
-        var_label_lower = var_label.lower()
-        var_name_lower = var_name.lower()
-        
-        categorized = False
-        for category, keywords in category_keywords.items():
-            if any(keyword in var_label_lower or keyword in var_name_lower for keyword in keywords):
-                categories[category].append(var_name)
-                categorized = True
-                break
-        
-        if not categorized:
-            categories['other'].append(var_name)
-    
-    return categories
-
-
-def get_variable_suggestions(metadata: Dict[str, Any], category: str = None) -> Dict[str, str]:
-    """
-    Get variable suggestions for analysis based on category.
-    
-    Args:
-        metadata: Enhanced metadata dictionary
-        category: Variable category to filter by
-        
-    Returns:
-        Dictionary mapping variable names to labels
-    """
-    var_labels = metadata.get('var_labels', {})
-    
-    if category:
-        categories = create_variable_categories(metadata)
-        var_names = categories.get(category, [])
-    else:
-        var_names = list(var_labels.keys())
-    
-    suggestions = {}
-    for var_name in var_names:
-        if var_name in var_labels:
-            suggestions[var_name] = var_labels[var_name]
-    
-    return suggestions
 
 
 def get_variable_description(var_name: str, metadata: Dict[str, Any]) -> str:
@@ -461,97 +355,9 @@ def display_codebook_info(metadata: Dict[str, Any], selected_vars: list = None):
     """
     st.subheader("📚 Variable Codebook")
     
-    # Show codebook source
-    codebook_source = metadata.get('codebook_source', 'Unknown')
-    st.info(f"**Codebook Source:** {codebook_source}")
-    
-    # Show summary statistics
-    if 'categories' in metadata:
-        st.subheader("📊 Codebook Summary")
-        
-        col1, col2, col3 = st.columns(3)
-        
-        with col1:
-            total_vars = len(metadata.get('var_labels', {}))
-            st.metric("Total Variables", total_vars)
-        
-        with col2:
-            labeled_vars = len(metadata.get('value_labels', {}))
-            st.metric("Variables with Labels", labeled_vars)
-        
-        with col3:
-            categories = metadata.get('categories', {})
-            total_categories = len([cat for cat, vars in categories.items() if vars])
-            st.metric("Variable Categories", total_categories)
-        
-        # Show category breakdown
-        st.subheader("📋 Variables by Category")
-        for category, variables in categories.items():
-            if variables:
-                with st.expander(f"{category.replace('_', ' ').title()} ({len(variables)} variables)"):
-                    # Show first 10 variables in this category
-                    for var_name in variables[:10]:
-                        var_label = metadata['var_labels'].get(var_name, var_name)
-                        st.write(f"• **{var_name}**: {var_label}")
-                    
-                    if len(variables) > 10:
-                        st.write(f"... and {len(variables) - 10} more variables")
-    
-    # Variable search and filter
-    st.subheader("🔍 Variable Search")
-    
-    col1, col2 = st.columns(2)
-    
-    with col1:
-        search_term = st.text_input("Search variables:", placeholder="Enter variable name or label...")
-    
-    with col2:
-        if 'categories' in metadata:
-            category_filter = st.selectbox(
-                "Filter by category:",
-                ["All"] + list(metadata['categories'].keys())
-            )
-        else:
-            category_filter = "All"
-    
-    # Filter variables based on search and category
-    all_vars = list(metadata['var_labels'].keys())
-    filtered_vars = all_vars
-    
-    if search_term:
-        search_lower = search_term.lower()
-        filtered_vars = [
-            var for var in filtered_vars
-            if search_lower in var.lower() or search_lower in metadata['var_labels'].get(var, '').lower()
-        ]
-    
-    if category_filter != "All" and 'categories' in metadata:
-        category_vars = metadata['categories'].get(category_filter, [])
-        filtered_vars = [var for var in filtered_vars if var in category_vars]
-    
-    # Display filtered variables
     if selected_vars is None:
-        display_vars = filtered_vars[:20]  # Limit to first 20 for performance
-    else:
-        display_vars = [var for var in selected_vars if var in filtered_vars]
+        selected_vars = list(metadata['var_labels'].keys())
     
-    st.write(f"Showing {len(display_vars)} of {len(filtered_vars)} variables")
-    
-    for var_name in display_vars:
-        var_label = metadata['var_labels'].get(var_name, var_name)
-        
-        # Get additional info if available
-        question_text = metadata.get('question_texts', {}).get(var_name, '')
-        variable_type = metadata.get('variable_types', {}).get(var_name, 'unknown')
-        
-        with st.expander(f"{var_label} ({var_name})"):
+    for var_name in selected_vars[:20]:  # Limit to first 20 for performance
+        with st.expander(f"{metadata['var_labels'].get(var_name, var_name)} ({var_name})"):
             st.markdown(get_variable_description(var_name, metadata))
-            
-            if question_text:
-                st.write(f"**Question:** {question_text}")
-            
-            if variable_type != 'unknown':
-                st.write(f"**Variable Type:** {variable_type.replace('_', ' ').title()}")
-    
-    if len(filtered_vars) > 20:
-        st.info(f"Showing first 20 variables. Use search to find specific variables.")

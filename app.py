@@ -15,12 +15,10 @@ from app.utils.data_loader import (
     get_variable_types
 )
 from app.utils.codebook_handler import display_codebook_info
-from app.utils.pdf_codebook_extractor import display_codebook_extraction_ui, get_pdf_extraction_instructions
 from app.components.sidebar import render_sidebar
 from app.pages.overview import render_overview_page
 from app.pages.visualizations import render_visualizations_page
-from app.pages.data_preview import render_data_preview_page
-from app.utils.export import export_to_csv, export_to_excel, export_to_json, generate_summary_report, get_export_filename, export_labeled_data_to_csv
+from app.utils.export import export_to_csv, export_to_excel, export_to_json, generate_summary_report, get_export_filename
 from config.settings import STREAMLIT_CONFIG, DATA_FILE
 
 # Configure page
@@ -51,66 +49,12 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-def check_and_download_data():
-    """Check if data is available and provide download option if not."""
-    from download_data import check_data_file, AFROBAROMETER_DATA_URL
-    
-    if check_data_file():
-        return True
-    
-    # Data not found - show download interface
-    st.error("📁 Afrobarometer data file not found!")
-    
-    st.info("""
-    **The Afrobarometer Round 9 data file is required to run this application.**
-    
-    The data file is large (~100MB) and not included in the repository.
-    """)
-    
-    col1, col2 = st.columns(2)
-    
-    with col1:
-        st.subheader("🚀 Automatic Download")
-        if st.button("📥 Download Data File", type="primary"):
-            with st.spinner("Downloading data file... This may take a few minutes."):
-                import subprocess
-                import sys
-                
-                try:
-                    # Run the download script
-                    result = subprocess.run([sys.executable, "download_data.py"], 
-                                          capture_output=True, text=True, input="y\n")
-                    
-                    if result.returncode == 0:
-                        st.success("✅ Data downloaded successfully!")
-                        st.rerun()  # Reload the app
-                    else:
-                        st.error(f"❌ Download failed: {result.stderr}")
-                        
-                except Exception as e:
-                    st.error(f"❌ Download error: {str(e)}")
-    
-    with col2:
-        st.subheader("📋 Manual Download")
-        st.markdown(f"""
-        **Download manually from:**
-        
-        [🔗 Official Afrobarometer Data]({AFROBAROMETER_DATA_URL})
-        
-        **Save to:** `data/raw_data/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav`
-        """)
-    
-    st.stop()
-
 def main():
     """Main application function."""
     
     # Header
     st.markdown('<h1 class="main-header">🌍 Afrobarometer Data Explorer</h1>', unsafe_allow_html=True)
     st.markdown("### Interactive Dashboard for Afrobarometer Round 9 (39 Countries)")
-    
-    # Check if data is available
-    check_and_download_data()
     
     # Load data
     with st.spinner("Loading Afrobarometer data..."):
@@ -144,15 +88,7 @@ def main():
         selected_country_label = "All Countries"
     
     # Main content area with tabs
-    tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
-        "📊 Overview", 
-        "📈 Visualizations", 
-        "🔍 Data Preview", 
-        "📋 Data Explorer", 
-        "📊 Summary Stats", 
-        "📚 Codebook", 
-        "💾 Export Data"
-    ])
+    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📊 Overview", "📈 Visualizations", "🔍 Data Explorer", "📋 Summary Stats", "📚 Codebook", "💾 Export Data"])
     
     with tab1:
         render_overview_page(df_filtered, metadata)
@@ -161,27 +97,15 @@ def main():
         render_visualizations_page(df_filtered, metadata, selected_variable)
     
     with tab3:
-        render_data_preview_page(df_filtered, metadata)
-    
-    with tab4:
         render_data_explorer_page(df_filtered, metadata)
     
-    with tab5:
+    with tab4:
         render_summary_stats_page(df_filtered, metadata)
     
-    with tab6:
-        # Codebook tab with sub-tabs
-        codebook_tab1, codebook_tab2 = st.tabs(["📚 Current Codebook", "📄 Extract from PDF"])
-        
-        with codebook_tab1:
-            display_codebook_info(metadata)
-        
-        with codebook_tab2:
-            display_codebook_extraction_ui()
-            with st.expander("📖 PDF Extraction Instructions"):
-                st.markdown(get_pdf_extraction_instructions())
+    with tab5:
+        display_codebook_info(metadata)
     
-    with tab7:
+    with tab6:
         render_export_page(df_filtered, metadata, selected_country_label)
     
     # Footer
@@ -235,11 +159,7 @@ def render_data_explorer_page(df: pd.DataFrame, metadata: dict):
 
 def render_summary_stats_page(df: pd.DataFrame, metadata: dict):
     """Render the summary statistics page."""
-    st.header("📊 Summary Statistics")
-    
-    # Show that data is labeled
-    codebook_source = metadata.get('codebook_source', 'Unknown')
-    st.info(f"**Data Source:** {codebook_source} - All statistics shown with readable labels")
+    st.header("Summary Statistics")
     
     # Overall statistics
     st.subheader("Dataset Summary")
@@ -303,62 +223,27 @@ def render_summary_stats_page(df: pd.DataFrame, metadata: dict):
 
 def render_export_page(df: pd.DataFrame, metadata: dict, country_label: str):
     """Render the export data page."""
-    st.header("💾 Export Data")
-    
-    # Show that data is already labeled
-    codebook_source = metadata.get('codebook_source', 'Unknown')
-    st.info(f"**Data Source:** {codebook_source} - Data is exported with readable labels by default")
+    st.header("Export Data")
     
     st.subheader("Download Filtered Dataset")
     
-    # Data format options
-    col1, col2 = st.columns(2)
-    
-    with col1:
-        export_format = st.radio("Export Format:", ["CSV", "Excel", "JSON"])
-    
-    with col2:
-        data_type = st.radio("Data Type:", ["Labeled Data (Default)", "Original Data", "Both"])
+    # Export options
+    export_format = st.radio("Export Format:", ["CSV", "Excel", "JSON"])
     
     if st.button("Generate Download Link"):
         if export_format == "CSV":
-            if data_type == "Original Data":
-                # Load original data for export
-                from app.utils.data_loader import load_afrobarometer_data
-                original_df, _ = load_afrobarometer_data()
-                csv_data = export_to_csv(original_df)
-                filename = get_export_filename("afrobarometer_original", "csv", country_label)
-            elif data_type == "Labeled Data (Default)":
-                csv_data = export_to_csv(df)  # df is already labeled
-                filename = get_export_filename("afrobarometer_labeled", "csv", country_label)
-            else:  # Both
-                # Export labeled data (default)
-                csv_data = export_to_csv(df)
-                filename = get_export_filename("afrobarometer_labeled", "csv", country_label)
-            
+            csv_data = export_to_csv(df)
+            filename = get_export_filename("afrobarometer", "csv", country_label)
             st.download_button(
                 label="Download CSV",
                 data=csv_data,
                 file_name=filename,
                 mime="text/csv"
             )
-            
-            if data_type == "Both":
-                # Also export original data
-                from app.utils.data_loader import load_afrobarometer_data
-                original_df, _ = load_afrobarometer_data()
-                original_csv_data = export_to_csv(original_df)
-                original_filename = get_export_filename("afrobarometer_original", "csv", country_label)
-                st.download_button(
-                    label="Download Original CSV",
-                    data=original_csv_data,
-                    file_name=original_filename,
-                    mime="text/csv"
-                )
         
         elif export_format == "Excel":
-            excel_data = export_to_excel(df, metadata, include_labeled=True)
-            filename = get_export_filename("afrobarometer_labeled", "xlsx", country_label)
+            excel_data = export_to_excel(df, metadata)
+            filename = get_export_filename("afrobarometer", "xlsx", country_label)
             st.download_button(
                 label="Download Excel",
                 data=excel_data,
@@ -367,36 +252,14 @@ def render_export_page(df: pd.DataFrame, metadata: dict, country_label: str):
             )
         
         elif export_format == "JSON":
-            if data_type == "Original Data":
-                from app.utils.data_loader import load_afrobarometer_data
-                original_df, _ = load_afrobarometer_data()
-                json_data = export_to_json(original_df)
-                filename = get_export_filename("afrobarometer_original", "json", country_label)
-            elif data_type == "Labeled Data (Default)":
-                json_data = export_to_json(df)  # df is already labeled
-                filename = get_export_filename("afrobarometer_labeled", "json", country_label)
-            else:  # Both
-                json_data = export_to_json(df)
-                filename = get_export_filename("afrobarometer_labeled", "json", country_label)
-            
+            json_data = export_to_json(df)
+            filename = get_export_filename("afrobarometer", "json", country_label)
             st.download_button(
                 label="Download JSON",
                 data=json_data,
                 file_name=filename,
                 mime="application/json"
             )
-            
-            if data_type == "Both":
-                from app.utils.data_loader import load_afrobarometer_data
-                original_df, _ = load_afrobarometer_data()
-                original_json_data = export_to_json(original_df)
-                original_filename = get_export_filename("afrobarometer_original", "json", country_label)
-                st.download_button(
-                    label="Download Original JSON",
-                    data=original_json_data,
-                    file_name=original_filename,
-                    mime="application/json"
-                )
     
     # Export summary report
     st.subheader("Export Summary Report")
@@ -409,49 +272,6 @@ def render_export_page(df: pd.DataFrame, metadata: dict, country_label: str):
             file_name=filename,
             mime="text/markdown"
         )
-    
-    # Export codebook
-    st.subheader("Export Codebook")
-    if st.button("Generate Codebook Export"):
-        codebook_data = create_codebook_export(metadata)
-        filename = get_export_filename("afrobarometer_codebook", "csv", country_label)
-        st.download_button(
-            label="Download Codebook",
-            data=codebook_data,
-            file_name=filename,
-            mime="text/csv"
-        )
-
-
-def create_codebook_export(metadata: dict) -> str:
-    """Create codebook export in CSV format."""
-    import io
-    
-    codebook_data = []
-    
-    # Add variable labels
-    var_labels = metadata.get('var_labels', {})
-    for var_name, var_label in var_labels.items():
-        codebook_data.append({
-            'Type': 'Variable Label',
-            'Variable': var_name,
-            'Value': '',
-            'Label': var_label
-        })
-    
-    # Add value labels
-    value_labels = metadata.get('value_labels', {})
-    for var_name, labels in value_labels.items():
-        for value, label in labels.items():
-            codebook_data.append({
-                'Type': 'Value Label',
-                'Variable': var_name,
-                'Value': value,
-                'Label': label
-            })
-    
-    codebook_df = pd.DataFrame(codebook_data)
-    return codebook_df.to_csv(index=False)
 
 
 if __name__ == "__main__":
