@@ -140,9 +140,9 @@ Thumbs.db
 
 # Data files (large files not suitable for Git)
 data/raw_data/*.sav
-# Keep Parquet files (much smaller)
-!data/raw_data/*.parquet
-!data/raw_data/*.json
+# Keep optimized data files (much smaller - 88.7% reduction)
+!data/raw_data/afrobarometer_data.*
+!data/raw_data/afrobarometer_metadata.json
 
 # Temporary files
 *.tmp

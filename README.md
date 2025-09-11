@@ -209,26 +209,30 @@ flake8 app/
 
 - **Dataset**: Afrobarometer Round 9 (39 countries)
 - **Data File**: R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav
-- **Loading**: Direct from SPSS format for maximum reliability
+- **Optimized Format**: CSV with bz2 compression (88.7% size reduction)
+- **Loading**: Auto-detects best available format with .sav fallback
 - **Codebook**: AB_R9.MergeCodebook_25Jun24.final_.pdf
 - **Official Data Source**: [Afrobarometer Merged Data](https://www.afrobarometer.org/data/merged-data/)
 - **Source**: [Afrobarometer](https://www.afrobarometer.org/)
 
-### 📥 **Data Download**
+### 📥 **Data Download & Optimization**
 
-The original `.sav` file is **not included** in this repository due to its large size (67MB). The application loads data directly from the SPSS file for maximum reliability.
+The original `.sav` file is **not included** in this repository due to its large size (67MB). Instead, we use an **optimized format** that achieves **88.7% size reduction** while preserving all data and metadata.
 
 **Setup Process:**
 1. **Download Data**: Run `python download_data.py`
-2. **Manual Download**: Visit [Afrobarometer Merged Data](https://www.afrobarometer.org/data/merged-data/) and save to `data/raw_data/`
+2. **Optimize Data**: Run `python convert_data.py`
+3. **Manual Download**: Visit [Afrobarometer Merged Data](https://www.afrobarometer.org/data/merged-data/) and save to `data/raw_data/`
 
 **File Information:**
 - Original .sav: 67.3 MB
-- **Reliable direct loading** from SPSS format
+- **Optimized format**: 7.6 MB (CSV with bz2 compression)
+- **Size reduction**: 88.7%
 - **All metadata preserved** from original file
 - **Streamlit optimized** data cleaning for display
+- **Automatic fallback** to .sav if optimized format unavailable
 
-The application will guide you through the download process if the data file is missing.
+The application automatically detects and uses the most efficient available format.
 
 ## 🤝 Contributing
 

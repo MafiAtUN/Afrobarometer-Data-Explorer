@@ -38,65 +38,147 @@ def clean_dataframe_for_streamlit(df: pd.DataFrame) -> pd.DataFrame:
     return df_clean
 
 
-@st.cache_data(ttl=3600)  # Cache for 1 hour
-def load_afrobarometer_data(data_path: str = "data/raw_data/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav") -> Tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
+def load_optimized_data(file_path: Path, data_format: str) -> pd.DataFrame:
     """
-    Load Afrobarometer data from SPSS .sav file with caching.
+    Load data from optimized format based on the format type.
     
     Args:
-        data_path: Path to the .sav file
+        file_path: Path to the optimized data file
+        data_format: Format type (e.g., 'csv_bz2', 'parquet_gzip', etc.)
+        
+    Returns:
+        Loaded DataFrame
+    """
+    if 'parquet' in data_format:
+        return pd.read_parquet(file_path)
+    elif 'csv' in data_format:
+        # Determine compression from format name
+        if 'gzip' in data_format:
+            return pd.read_csv(file_path, compression='gzip', low_memory=False)
+        elif 'bz2' in data_format:
+            return pd.read_csv(file_path, compression='bz2', low_memory=False)
+        elif 'xz' in data_format:
+            return pd.read_csv(file_path, compression='xz', low_memory=False)
+        else:
+            return pd.read_csv(file_path, low_memory=False)
+    elif 'sqlite' in data_format:
+        import sqlite3
+        conn = sqlite3.connect(file_path)
+        df = pd.read_sql_query("SELECT * FROM afrobarometer_data", conn)
+        conn.close()
+        return df
+    else:
+        # Default to parquet
+        return pd.read_parquet(file_path)
+
+
+@st.cache_data(ttl=3600)  # Cache for 1 hour
+def load_afrobarometer_data(data_path: str = None) -> Tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
+    """
+    Load Afrobarometer data from optimized format with automatic fallback.
+    
+    Args:
+        data_path: Optional path override (auto-detects best format)
         
     Returns:
         Tuple of (dataframe, metadata_dict) or (None, None) if error
     """
     try:
-        if not Path(data_path).exists():
-            st.error(f"Data file not found: {data_path}")
-            st.info("💡 **To download the data file:**")
-            st.code("python download_data.py", language="bash")
-            st.info("📥 **Or download manually from:**")
-            st.markdown("[Afrobarometer Official Data](https://www.afrobarometer.org/data/merged-data/)")
-            return None, None
+        # Auto-detect the best available data format
+        optimized_file = None
+        metadata_file = Path("data/raw_data/afrobarometer_metadata.json")
+        sav_file = Path("data/raw_data/R9.Merge_39ctry.20Nov23.final_.release_Updated.4Jun25-3.sav")
         
-        # Load data directly from .sav file
-        import pyreadstat
-        df, meta = pyreadstat.read_sav(data_path)
-        print(f"Successfully loaded from .sav file: {data_path}")
+        # Check for optimized format first
+        if metadata_file.exists():
+            try:
+                with open(metadata_file, 'r', encoding='utf-8') as f:
+                    metadata_info = json.load(f)
+                
+                data_format = metadata_info.get('data_format', 'unknown')
+                
+                # Determine the optimized file path
+                if 'parquet' in data_format:
+                    optimized_file = Path("data/raw_data/afrobarometer_data.parquet")
+                elif 'csv' in data_format:
+                    optimized_file = Path("data/raw_data/afrobarometer_data.csv")
+                elif 'sqlite' in data_format:
+                    optimized_file = Path("data/raw_data/afrobarometer_data.sqlite")
+                
+                if optimized_file and optimized_file.exists():
+                    print(f"Loading from optimized format: {data_format}")
+                    df = load_optimized_data(optimized_file, data_format)
+                    metadata_dict = metadata_info
+                else:
+                    raise FileNotFoundError("Optimized file not found")
+                    
+            except Exception as e:
+                print(f"Failed to load optimized format: {e}")
+                optimized_file = None
         
-        # Process metadata from .sav file
-        var_labels = {}
-        value_labels = {}
-        
-        if hasattr(meta, 'column_labels') and meta.column_labels:
-            if isinstance(meta.column_labels, dict):
-                var_labels = meta.column_labels
-            elif isinstance(meta.column_labels, list):
-                column_names = df.columns.tolist()
-                var_labels = {col: label for col, label in zip(column_names, meta.column_labels) if label}
-        
-        if hasattr(meta, 'value_labels') and meta.value_labels:
-            if isinstance(meta.value_labels, dict):
-                value_labels = meta.value_labels
-            elif isinstance(meta.value_labels, list):
-                column_names = df.columns.tolist()
-                value_labels = {col: labels for col, labels in zip(column_names, meta.value_labels) if labels}
-        
-        # Create metadata dictionary
-        metadata_dict = {
-            'var_labels': var_labels,
-            'value_labels': value_labels,
-            'file_encoding': getattr(meta, 'file_encoding', 'unknown'),
-            'file_format_version': getattr(meta, 'file_format_version', 'unknown'),
-            'creation_time': getattr(meta, 'creation_time', 'unknown'),
-            'modification_time': getattr(meta, 'modification_time', 'unknown'),
-            'variable_count': len(df.columns),
-            'case_count': len(df)
-        }
+        # Fallback to .sav file if optimized format not available
+        if optimized_file is None:
+            if data_path:
+                sav_path = Path(data_path)
+            else:
+                sav_path = sav_file
+            
+            if not sav_path.exists():
+                st.error(f"Data file not found: {sav_path}")
+                st.info("💡 **To download and optimize the data file:**")
+                st.code("python download_data.py\npython convert_data.py", language="bash")
+                st.info("📥 **Or download manually from:**")
+                st.markdown("[Afrobarometer Official Data](https://www.afrobarometer.org/data/merged-data/)")
+                return None, None
+            
+            print(f"Loading from .sav file: {sav_path}")
+            import pyreadstat
+            df, meta = pyreadstat.read_sav(str(sav_path))
+            
+            # Process metadata from .sav file
+            var_labels = {}
+            value_labels = {}
+            
+            if hasattr(meta, 'column_labels') and meta.column_labels:
+                if isinstance(meta.column_labels, dict):
+                    var_labels = meta.column_labels
+                elif isinstance(meta.column_labels, list):
+                    column_names = df.columns.tolist()
+                    var_labels = {col: label for col, label in zip(column_names, meta.column_labels) if label}
+            
+            if hasattr(meta, 'value_labels') and meta.value_labels:
+                if isinstance(meta.value_labels, dict):
+                    value_labels = meta.value_labels
+                elif isinstance(meta.value_labels, list):
+                    column_names = df.columns.tolist()
+                    value_labels = {col: labels for col, labels in zip(column_names, meta.value_labels) if labels}
+            
+            # Create metadata dictionary
+            metadata_dict = {
+                'var_labels': var_labels,
+                'value_labels': value_labels,
+                'file_encoding': getattr(meta, 'file_encoding', 'unknown'),
+                'file_format_version': getattr(meta, 'file_format_version', 'unknown'),
+                'creation_time': getattr(meta, 'creation_time', 'unknown'),
+                'modification_time': getattr(meta, 'modification_time', 'unknown'),
+                'variable_count': len(df.columns),
+                'case_count': len(df)
+            }
         
         # Create metadata dictionary in expected format
+        # Handle both dict and list formats for var_labels and value_labels
+        var_labels = metadata_dict.get('var_labels', {})
+        value_labels = metadata_dict.get('value_labels', {})
+        
+        # Convert lists to dicts if needed
+        if isinstance(var_labels, list):
+            var_labels = {f"var_{i}": label for i, label in enumerate(var_labels) if label}
+        if isinstance(value_labels, list):
+            value_labels = {f"var_{i}": labels for i, labels in enumerate(value_labels) if labels}
+        
         metadata = {
-            'var_labels': metadata_dict.get('var_labels', {}),
-            'value_labels': metadata_dict.get('value_labels', {}),
+            'var_labels': var_labels,
+            'value_labels': value_labels,
             'original_meta': metadata_dict
         }
         
