@@ -67,19 +67,14 @@ def main():
         st.code("python preprocess_data.py", language="bash")
         st.stop()
     
-    # Get available countries
-    available_countries = get_country_list(df)
-    
     # Render sidebar and get selections
-    selected_country_code, selected_variable, variable_type = render_sidebar(df, metadata)
+    selected_country_groups, selected_countries, selected_variable, variable_type = render_sidebar(df, metadata)
     
-    # Filter data by country if selected
-    if selected_country_code is not None:
-        df_filtered = filter_data_by_country(df, [selected_country_code])
-        selected_country_label = selected_country_code
-    else:
-        df_filtered = df.copy()
-        selected_country_label = "All Countries"
+    # Filter data by groupings and countries
+    df_filtered = df.copy()
+    if selected_country_groups or selected_countries:
+        from app.utils.preprocessed_data_loader import filter_data_by_groupings_and_countries
+        df_filtered = filter_data_by_groupings_and_countries(df, selected_country_groups, selected_countries)
     
     # Main content area with tabs
     tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📊 Overview", "📈 Visualizations", "🔍 Data Explorer", "📋 Summary Stats", "📚 Codebook", "💾 Export Data"])
@@ -100,7 +95,14 @@ def main():
         display_codebook_info(metadata)
     
     with tab6:
-        render_export_page(df_filtered, metadata, selected_country_label)
+        # Create a label for the export page
+        if selected_countries:
+            country_label = f"{len(selected_countries)} selected countries"
+        elif selected_country_groups:
+            country_label = f"Countries in {len(selected_country_groups)} grouping(s)"
+        else:
+            country_label = "All Countries"
+        render_export_page(df_filtered, metadata, country_label)
     
     # Footer
     st.markdown("---")
@@ -121,14 +123,23 @@ def render_data_explorer_page(df: pd.DataFrame, metadata: dict):
     col1, col2 = st.columns(2)
     
     with col1:
-        # Variable 1 selection
+        # Variable 1 selection - filter to Q3-Q116 like sidebar
         var1_options = {}
-        for var in var_types['all'][:30]:
-            var_label, _ = get_variable_info(var, metadata)
-            var1_options[f"{var_label} ({var})"] = var
+        for var in var_types['all']:
+            # Apply same Q3-Q116 filter as sidebar
+            if 'Q' in var and '(' in var:
+                q_part = var.split('(')[-1].replace(')', '').strip()
+                if q_part.startswith('Q'):
+                    try:
+                        q_num = int(q_part[1:])
+                        if 3 <= q_num <= 116:
+                            var_label, _ = get_variable_info(var, metadata)
+                            var1_options[f"{var_label} ({var})"] = var
+                    except ValueError:
+                        pass
         
         if var1_options:
-            selected_var1_label = st.selectbox("Variable 1:", list(var1_options.keys()), key="var1")
+            selected_var1_label = st.selectbox("Variable 1:", list(var1_options.keys()), key="explorer_var1")
             selected_var1 = var1_options[selected_var1_label]
         else:
             selected_var1 = None
@@ -138,7 +149,7 @@ def render_data_explorer_page(df: pd.DataFrame, metadata: dict):
             # Variable 2 selection (exclude var1)
             var2_options = {k: v for k, v in var1_options.items() if v != selected_var1}
             if var2_options:
-                selected_var2_label = st.selectbox("Variable 2:", list(var2_options.keys()), key="var2")
+                selected_var2_label = st.selectbox("Variable 2:", list(var2_options.keys()), key="explorer_var2")
                 selected_var2 = var2_options[selected_var2_label]
             else:
                 selected_var2 = None

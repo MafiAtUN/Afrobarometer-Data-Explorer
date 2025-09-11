@@ -6,7 +6,7 @@ This module loads the preprocessed dataset created by preprocess_data.py.
 import pandas as pd
 import json
 from pathlib import Path
-from typing import Tuple, Dict, Any, Optional
+from typing import Tuple, Dict, Any, Optional, List
 import streamlit as st
 
 
@@ -167,3 +167,94 @@ def get_data_summary(df: pd.DataFrame) -> Dict[str, Any]:
         'missing_values': df.isna().sum().sum(),
         'duplicate_rows': df.duplicated().sum()
     }
+
+
+def get_country_groupings(df: pd.DataFrame) -> list:
+    """
+    Get list of unique country groupings from the dataset.
+    
+    Args:
+        df: The preprocessed DataFrame
+        
+    Returns:
+        List of unique country groupings
+    """
+    if 'Country_Grouping' in df.columns:
+        # Split semicolon-separated groupings and get unique values
+        all_groupings = []
+        for grouping_str in df['Country_Grouping'].dropna():
+            if grouping_str and grouping_str != 'nan':
+                groupings = [g.strip() for g in str(grouping_str).split(';') if g.strip()]
+                all_groupings.extend(groupings)
+        
+        # Filter to only African-related groupings
+        african_groupings = []
+        for grouping in set(all_groupings):
+            # Keep groupings that are Africa-related
+            if any(keyword in grouping.lower() for keyword in [
+                'africa', 'sub-saharan', 'northern africa', 'eastern africa', 
+                'western africa', 'central africa', 'southern africa', 'middle africa',
+                'arab states', 'least developed', 'ldc', 'hipc', 'oil exporting',
+                'transit countries', 'fragile', 'conflict', 'land locked', 'lldc'
+            ]):
+                african_groupings.append(grouping)
+        
+        return sorted(african_groupings)
+    else:
+        return []
+
+
+def get_countries_in_groupings(df: pd.DataFrame, groupings: list) -> list:
+    """
+    Get countries that belong to the specified groupings.
+    
+    Args:
+        df: DataFrame
+        groupings: List of country groupings
+        
+    Returns:
+        List of country names
+    """
+    if 'Country_Grouping' not in df.columns or 'Country (COUNTRY)' not in df.columns:
+        return []
+    
+    # Filter data by selected groupings (handle semicolon-separated values)
+    mask = df['Country_Grouping'].apply(
+        lambda x: any(g in str(x).split(';') for g in groupings) if pd.notna(x) and str(x) != 'nan' else False
+    )
+    filtered_df = df[mask]
+    
+    # Get unique countries from filtered data
+    countries = filtered_df['Country (COUNTRY)'].dropna().unique().tolist()
+    
+    return sorted(countries)
+
+
+def filter_data_by_groupings_and_countries(df: pd.DataFrame, groupings: list = None, countries: list = None) -> pd.DataFrame:
+    """
+    Filter data by country groupings and/or countries.
+    
+    Args:
+        df: The preprocessed DataFrame
+        groupings: List of country groupings to filter by
+        countries: List of country names to filter by
+        
+    Returns:
+        Filtered DataFrame
+    """
+    filtered_df = df.copy()
+    
+    # Filter by groupings first (handle semicolon-separated values)
+    if groupings:
+        if 'Country_Grouping' in df.columns:
+            mask = filtered_df['Country_Grouping'].apply(
+                lambda x: any(g in str(x).split(';') for g in groupings) if pd.notna(x) and str(x) != 'nan' else False
+            )
+            filtered_df = filtered_df[mask]
+    
+    # Then filter by specific countries
+    if countries:
+        if 'Country (COUNTRY)' in df.columns:
+            filtered_df = filtered_df[filtered_df['Country (COUNTRY)'].isin(countries)]
+    
+    return filtered_df

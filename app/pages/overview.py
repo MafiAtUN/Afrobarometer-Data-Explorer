@@ -26,6 +26,9 @@ def render_overview_page(df: pd.DataFrame, metadata: dict):
     
     # Missing values analysis
     render_missing_values_analysis(df)
+    
+    # Download section at the end
+    render_download_section(df)
 
 
 def render_key_metrics(df: pd.DataFrame):
@@ -131,3 +134,62 @@ def render_data_quality_summary(df: pd.DataFrame):
     for i, (metric, value) in enumerate(quality_metrics.items()):
         with cols[i]:
             st.metric(metric, value)
+
+
+def render_download_section(df: pd.DataFrame):
+    """
+    Render download section at the end of the page.
+    
+    Args:
+        df: DataFrame
+    """
+    st.markdown("---")
+    st.subheader("📥 Download Data")
+    
+    # Export format selection
+    export_format = st.radio(
+        "Select Export Format:",
+        ["CSV", "Excel (XLS)", "Parquet"],
+        help="Choose the format for downloading the filtered data",
+        horizontal=True
+    )
+    
+    # Download button
+    if st.button("📥 Download Raw Data for Selected Countries", type="primary"):
+        # Convert data based on selected format
+        if export_format == "CSV":
+            csv_data = df.to_csv(index=False)
+            st.download_button(
+                label="Download CSV",
+                data=csv_data,
+                file_name=f"afrobarometer_data_{len(df)}_rows.csv",
+                mime="text/csv"
+            )
+        elif export_format == "Excel (XLS)":
+            # Create Excel file in memory
+            import io
+            output = io.BytesIO()
+            with pd.ExcelWriter(output, engine='openpyxl') as writer:
+                df.to_excel(writer, index=False, sheet_name='Afrobarometer Data')
+            excel_data = output.getvalue()
+            st.download_button(
+                label="Download Excel",
+                data=excel_data,
+                file_name=f"afrobarometer_data_{len(df)}_rows.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+        elif export_format == "Parquet":
+            # Create Parquet file in memory
+            import io
+            output = io.BytesIO()
+            df.to_parquet(output, index=False, compression='gzip')
+            parquet_data = output.getvalue()
+            st.download_button(
+                label="Download Parquet",
+                data=parquet_data,
+                file_name=f"afrobarometer_data_{len(df)}_rows.parquet",
+                mime="application/octet-stream"
+            )
+    
+    # Show data info
+    st.info(f"📊 **Data Summary**: {len(df):,} rows × {len(df.columns)} columns available for download")

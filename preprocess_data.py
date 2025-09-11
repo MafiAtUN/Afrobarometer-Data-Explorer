@@ -161,29 +161,25 @@ def merge_country_data(df: pd.DataFrame, country_file: str, codebook_data: Dict[
         print(f"   Unique country codes in data: {len(unique_country_codes)}")
         print(f"   Country codes: {sorted(unique_country_codes)}")
         
-        # First, we need to get the country name mapping from the codebook
-        country_code_to_name = {}
-        if 'COUNTRY' in codebook_data['value_labels']:
-            country_code_to_name = codebook_data['value_labels']['COUNTRY']
-            print(f"   Found country code mapping: {len(country_code_to_name)} countries")
-        else:
-            print("⚠️  No country code mapping found in codebook")
-            return df
+        # Since the data already has country names, we can work directly with them
+        print(f"   Working with country names directly from data")
         
         # Create a mapping from country names to country data
         country_mapping = {}
-        for country_code, country_name in country_code_to_name.items():
+        for country_name in unique_country_codes:
             # Find matching country in the country grouping data
             matching_countries = country_df[country_df['Country or Area'].str.contains(country_name, case=False, na=False)]
             if len(matching_countries) > 0:
-                # Take the first match
+                # Take the first match for basic info
                 row = matching_countries.iloc[0]
-                country_mapping[country_code] = {
+                # Get all groupings for this country
+                all_groupings = matching_countries['country_grouping'].dropna().unique().tolist()
+                country_mapping[country_name] = {
                     'Country_Name': country_name,
                     'M49_Code': row['M49 Code'],
                     'ISO2': row['iso2'],
                     'ISO3': row['iso3'],
-                    'Country_Grouping': row['country_grouping']
+                    'Country_Grouping': all_groupings  # List of all groupings
                 }
         
         print(f"   Countries matched: {len(country_mapping)}")
@@ -196,7 +192,8 @@ def merge_country_data(df: pd.DataFrame, country_file: str, codebook_data: Dict[
         df_merged['M49_Code'] = df_merged[country_col].map(lambda x: country_mapping.get(x, {}).get('M49_Code', None))
         df_merged['ISO2'] = df_merged[country_col].map(lambda x: country_mapping.get(x, {}).get('ISO2', None))
         df_merged['ISO3'] = df_merged[country_col].map(lambda x: country_mapping.get(x, {}).get('ISO3', None))
-        df_merged['Country_Grouping'] = df_merged[country_col].map(lambda x: country_mapping.get(x, {}).get('Country_Grouping', None))
+        # For Country_Grouping, we'll create a semicolon-separated string of all groupings
+        df_merged['Country_Grouping'] = df_merged[country_col].map(lambda x: ';'.join(country_mapping.get(x, {}).get('Country_Grouping', [])) if country_mapping.get(x, {}).get('Country_Grouping') else None)
         
         print(f"✅ Country data merged successfully!")
         print(f"   New columns added: 5")

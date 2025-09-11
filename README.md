@@ -2,6 +2,17 @@
 
 A professional, modular data exploration platform for Afrobarometer Round 9 survey data, featuring both a Jupyter notebook for detailed analysis and a refactored Streamlit web application for interactive exploration.
 
+## 📋 About This Application
+
+This application was originally built for the **UN Office of the Special Adviser to Africa** to facilitate data exploration and analysis of Afrobarometer survey data. However, recognizing the value of open-source tools for research and development, this application has been made publicly available for use by researchers, analysts, and anyone interested in exploring African public opinion data.
+
+### 📊 Data Scope
+- **Dataset**: Afrobarometer Round 9 survey data only
+- **Geographic Coverage**: 39 African countries
+- **Survey Period**: 2021-2023
+- **Total Observations**: 53,444 respondents
+- **Variables**: 426 variables including Q3-Q116 survey questions
+
 ## 🏗️ Project Structure
 
 ```

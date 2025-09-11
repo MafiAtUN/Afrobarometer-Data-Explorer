@@ -1,83 +1,131 @@
 """
-Sidebar component for the Afrobarometer Streamlit app.
+Hierarchical sidebar component for the Afrobarometer Streamlit app.
+Features country grouping and country selection with text search.
 """
 
 import streamlit as st
 import pandas as pd
-from typing import Dict, Any, Optional, Tuple
-from app.utils.data_loader import (
-    find_country_variable, 
-    get_country_options, 
-    get_variable_types,
-    get_variable_info
+from typing import Dict, Any, Optional, Tuple, List
+from app.utils.preprocessed_data_loader import (
+    get_country_list, 
+    get_country_groupings, 
+    get_countries_in_groupings
 )
 
 
-def render_sidebar(df: pd.DataFrame, metadata: Dict[str, Any]) -> Tuple[Optional[str], Optional[str], str]:
+def render_sidebar(df: pd.DataFrame, metadata: Dict[str, Any]) -> Tuple[Optional[List[str]], Optional[List[str]], Optional[str], str]:
     """
-    Render the sidebar with filters and controls.
+    Render the hierarchical sidebar with country grouping and country filters.
     
     Args:
         df: DataFrame
         metadata: Metadata dictionary
         
     Returns:
-        Tuple of (selected_country_code, selected_variable, variable_type)
+        Tuple of (selected_country_groups, selected_countries, selected_variable, variable_type)
     """
     st.sidebar.header("📊 Data Filters")
     
-    # Basic info
-    st.sidebar.markdown("### Dataset Overview")
-    st.sidebar.metric("Total Observations", f"{len(df):,}")
-    st.sidebar.metric("Total Variables", f"{len(df.columns):,}")
-    st.sidebar.metric("Memory Usage", f"{df.memory_usage(deep=True).sum() / 1024**2:.1f} MB")
+    # Country grouping selector
+    selected_country_groups = render_country_grouping_selector(df)
     
-    # Country selector
-    country_var, selected_country_code = render_country_selector(df, metadata)
+    # Country selector (filtered by groupings)
+    selected_countries = render_country_selector(df, selected_country_groups)
     
     # Variable selection
     selected_variable, variable_type = render_variable_selector(df, metadata)
     
-    return selected_country_code, selected_variable, variable_type
+    return selected_country_groups, selected_countries, selected_variable, variable_type
 
 
-def render_country_selector(df: pd.DataFrame, metadata: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
+def render_country_grouping_selector(df: pd.DataFrame) -> Optional[List[str]]:
     """
-    Render country selector.
+    Render country grouping selector with text search and multi-select.
     
     Args:
-        df: DataFrame (with labeled column names)
-        metadata: Metadata dictionary
+        df: DataFrame
         
     Returns:
-        Tuple of (country_variable, selected_country_code)
+        List of selected country groupings
     """
-    # Find country variable in labeled columns
-    country_var = None
-    for col in df.columns:
-        if "country" in col.lower() and "(" in col:
-            country_var = col
-            break
+    st.sidebar.markdown("### 🌍 Country Grouping Selection")
     
-    if country_var:
-        # Get unique countries (values are already labeled)
-        unique_countries = df[country_var].dropna().unique()
+    # Get unique country groupings from the data
+    unique_groupings = get_country_groupings(df)
+    
+    if not unique_groupings:
+        st.sidebar.warning("No country groupings found")
+        return None
+    
+    # Searchable multi-select for country groupings
+    selected_groupings = st.sidebar.multiselect(
+        "🔍 Select Country Groupings:",
+        options=unique_groupings,
+        default=[],
+        key="country_groupings",
+        help="Type to search and select country groupings. Countries will be filtered based on your selection.",
+        placeholder="Type to search groupings..."
+    )
+    
+    # Show count of selected groupings
+    if selected_groupings:
+        st.sidebar.info(f"Selected {len(selected_groupings)} grouping(s)")
         
-        st.sidebar.markdown("### 🌍 Country Selection")
-        selected_country = st.sidebar.selectbox(
-            "Select Country:",
-            options=unique_countries,
-            index=0
-        )
+        # Show which countries are in the selected groupings
+        countries_in_groupings = get_countries_in_groupings(df, selected_groupings)
+        st.sidebar.info(f"Countries in selected groupings: {len(countries_in_groupings)}")
+    
+    return selected_groupings if selected_groupings else None
+
+
+def render_country_selector(df: pd.DataFrame, selected_groupings: Optional[List[str]]) -> Optional[List[str]]:
+    """
+    Render country selector filtered by selected groupings.
+    
+    Args:
+        df: DataFrame
+        selected_groupings: List of selected country groupings
         
-        # Show observations count for selected country
-        country_data = df[df[country_var] == selected_country]
-        st.sidebar.metric("Observations in Selected Country", len(country_data))
-        
-        return country_var, selected_country
+    Returns:
+        List of selected countries
+    """
+    st.sidebar.markdown("### 🏳️ Country Selection")
+    
+    # Get available countries based on selected groupings
+    if selected_groupings:
+        available_countries = get_countries_in_groupings(df, selected_groupings)
+        if not available_countries:
+            st.sidebar.warning("No countries found in selected groupings")
+            return None
     else:
-        st.sidebar.warning("No country variable found in dataset")
-        return None, None
+        # If no groupings selected, show all countries
+        available_countries = get_country_list(df)
+        if not available_countries:
+            st.sidebar.warning("No countries found in dataset")
+            return None
+    
+    # Searchable multi-select for countries
+    selected_countries = st.sidebar.multiselect(
+        "🔍 Select Countries:",
+        options=available_countries,
+        default=[],
+        key="countries",
+        help="Type to search and select countries. Leave empty to include all available countries.",
+        placeholder="Type to search countries..."
+    )
+    
+    # Show count of selected countries
+    if selected_countries:
+        st.sidebar.info(f"Selected {len(selected_countries)} country/countries")
+        
+        # Show observations count for selected countries
+        total_obs = 0
+        for country in selected_countries:
+            country_data = df[df['Country (COUNTRY)'] == country]
+            total_obs += len(country_data)
+        st.sidebar.metric("Total Observations", f"{total_obs:,}")
+    
+    return selected_countries if selected_countries else None
 
 
 def render_variable_selector(df: pd.DataFrame, metadata: Dict[str, Any]) -> Tuple[Optional[str], str]:
@@ -97,7 +145,7 @@ def render_variable_selector(df: pd.DataFrame, metadata: Dict[str, Any]) -> Tupl
     var_types = get_variable_types(df)
     
     # Variable type selector
-    var_type = st.sidebar.radio("Variable Type:", ["Numeric", "Categorical", "All"])
+    var_type = st.sidebar.radio("Variable Type:", ["All", "Numeric", "Categorical"], index=0)
     
     if var_type == "Numeric":
         available_vars = var_types['numeric']
@@ -106,22 +154,64 @@ def render_variable_selector(df: pd.DataFrame, metadata: Dict[str, Any]) -> Tupl
     else:
         available_vars = var_types['all']
     
-    # Variable selector with labels - now using column names directly
-    var_options = {}
-    for var in available_vars[:50]:  # Limit to first 50 for performance
-        # var is now the labeled column name, so we can use it directly
-        var_options[var] = var
+    # Filter variables to show only Q3 to Q116
+    filtered_vars = []
+    for var in available_vars:
+        # Extract the Q number from the variable name (e.g., "Q3. Overall direction of the country (Q3)" -> "Q3")
+        if 'Q' in var and '(' in var:
+            # Look for pattern like "Q3)" or "Q116)"
+            q_part = var.split('(')[-1].replace(')', '').strip()
+            if q_part.startswith('Q'):
+                try:
+                    q_num = int(q_part[1:])  # Extract number after Q
+                    if 3 <= q_num <= 116:
+                        filtered_vars.append(var)
+                except ValueError:
+                    pass
     
-    if var_options:
-        selected_var = st.sidebar.selectbox(
-            "Select Variable:",
-            options=list(var_options.keys()),
-            index=0
+    # Searchable multi-select for variables
+    if filtered_vars:
+        selected_vars = st.sidebar.multiselect(
+            "🔍 Select Variables:",
+            options=filtered_vars,
+            default=[],
+            key="variables",
+            help="Type to search and select variables. Leave empty to include all available variables.",
+            placeholder="Type to search variables..."
         )
+        
+        # For compatibility, return the first selected variable or None
+        selected_var = selected_vars[0] if selected_vars else None
     else:
         selected_var = None
     
     return selected_var, var_type
+
+
+def get_variable_types(df: pd.DataFrame) -> Dict[str, List[str]]:
+    """
+    Get variable types from the DataFrame.
+    
+    Args:
+        df: DataFrame
+        
+    Returns:
+        Dictionary with variable types
+    """
+    numeric_vars = []
+    categorical_vars = []
+    
+    for col in df.columns:
+        if df[col].dtype in ['int64', 'float64']:
+            numeric_vars.append(col)
+        else:
+            categorical_vars.append(col)
+    
+    return {
+        'numeric': numeric_vars,
+        'categorical': categorical_vars,
+        'all': list(df.columns)
+    }
 
 
 def render_export_controls() -> Dict[str, Any]:
